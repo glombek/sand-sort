@@ -44,7 +44,7 @@ function shapeFor(level) {
 
 // ---------------------------------------------------------------- storage
 const STORE_KEY = 'sandsort.v1';
-const defaults = { level: 1, rating: 1, solved: 0, sfx: true, celebrate: true, volume: 80, vibe: true, symbols: false, current: null };
+const defaults = { level: 1, rating: 1, solved: 0, sfx: true, celebrate: true, volume: 80, limit: { kind: 'off', n: 0, per: 'day' }, plays: [], vibe: true, symbols: false, current: null };
 let save = Object.assign({}, defaults);
 try { Object.assign(save, JSON.parse(localStorage.getItem(STORE_KEY) || '{}')); } catch (e) { /* ignore */ }
 // Older saves had one 'sound' switch: carry it over to both new switches.
@@ -1012,6 +1012,8 @@ function onWin() {
   delta = Math.max(0.25, Math.min(1.75, delta));
   save.rating = Math.round((save.rating + delta) * 100) / 100;
   save.solved++;
+  save.plays = (save.plays || []).map(x => (typeof x === 'number' ? { t: x, ms: 0 } : x))
+    .filter(x => x.t > Date.now() - 2 * 86400000).concat({ t: Date.now(), ms: Math.round(S.elapsed) });
   save.level = S.level + 1;
   save.current = null;
   if (perfect) save.perfect = (save.perfect || 0) + 1;
@@ -1019,7 +1021,7 @@ function onWin() {
   lastWin = { level: S.level, moves: S.moves, d: S.d, time: S.elapsed, clean: !S.hints && !S.extraUsed && !S.undos,
               praise: PRAISE[Math.floor(Math.random() * PRAISE.length)] };
   renderWin();
-  setTimeout(() => { document.getElementById('winOverlay').hidden = false; }, 700);
+  setTimeout(() => { document.getElementById('winOverlay').hidden = false; updateLock(); }, 700);
 }
 // Par result for the last win: { perfect, over, par } (par may still be computing).
 function parResult() {
@@ -1278,17 +1280,18 @@ $('shareBtn').onclick = () => { Sound.init(); Sound.tap(0.2, 0.7); shareResult()
 $('parBtn').onclick = () => { Sound.init(); startReplay(); };
 $('replayDone').onclick = () => { Sound.init(); endReplay(); };
 $('nextBtn').onclick = () => {
+  if (limitReached()) { updateLock(); return; }
   Sound.init();
   $('winOverlay').hidden = true;
   startRound();
 };
 $('menuBtn').onclick = () => {
   Sound.init();
-  $('volRange').value = save.volume ?? 80; $('sfxChk').checked = save.sfx; $('celebChk').checked = save.celebrate; $('symChk').checked = save.symbols; $('vibeChk').checked = save.vibe;
+  refreshLimitUi(); $('volRange').value = save.volume ?? 80; $('sfxChk').checked = save.sfx; $('celebChk').checked = save.celebrate; $('symChk').checked = save.symbols; $('vibeChk').checked = save.vibe;
   $('stats').innerHTML = `<div><b>${save.solved}</b>solved</div><div><b>${save.perfect || 0}</b>perfect</div><div><b>${S.level}</b>level</div><div><b>${Math.floor(save.rating)}</b>difficulty</div>`;
   $('menuOverlay').hidden = false;
 };
-$('closeMenuBtn').onclick = () => { $('menuOverlay').hidden = true; };
+$('closeMenuBtn').onclick = () => { $('menuOverlay').hidden = true; updateLock(); };
 $('sfxChk').onchange = e => { save.sfx = e.target.checked; persist(); };
 $('volRange').oninput = e => { save.volume = +e.target.value; Sound.setVolume(); };
 $('volRange').onchange = e => { save.volume = +e.target.value; persist(); Sound.init(); Sound.setVolume(); Sound.tap(0.5); };
@@ -1297,17 +1300,108 @@ $('symChk').onchange = e => { save.symbols = e.target.checked; persist(); reques
 $('vibeChk').onchange = e => { save.vibe = e.target.checked; persist(); };
 $('resetBtn').onclick = () => {
   if (!confirm('Reset all progress? This cannot be undone.')) return;
-  const { sfx, celebrate, volume, vibe, symbols } = save;
-  save = Object.assign({}, defaults, { sfx, celebrate, volume, vibe, symbols });
+  const { sfx, celebrate, volume, vibe, symbols, limit, plays } = save;
+  save = Object.assign({}, defaults, { sfx, celebrate, volume, vibe, symbols, limit, plays });
   persist();
   $('menuOverlay').hidden = true;
   startRound();
 };
 
+// ---------------------------------------------------------------- play limit
+// Optional limit per clock hour or per day, either a number of solved rounds or
+// minutes of play. A round in progress always plays to the end; once a solved round
+// reaches the limit, no new round can start until the period resets. The setting can
+// be changed freely until the limit is reached, then it is locked until the reset.
+const LIMIT_AMOUNTS = { rounds: [1, 2, 3, 4, 5, 6, 8, 10, 15, 20, 30], minutes: [5, 10, 15, 20, 30, 45, 60, 90, 120] };
+function periodStart(per, t = Date.now()) {
+  const d = new Date(t);
+  if (per === 'hour') d.setMinutes(0, 0, 0); else d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+function periodEnd(per) {
+  const d = new Date(periodStart(per));
+  if (per === 'hour') d.setHours(d.getHours() + 1); else d.setDate(d.getDate() + 1);
+  return d.getTime();
+}
+const limitOn = () => !!(save.limit && save.limit.n > 0 && LIMIT_AMOUNTS[save.limit.kind]);
+// Solved rounds are logged as { t: when solved, ms: play time }.
+function usedThisPeriod() {
+  if (!limitOn()) return 0;
+  const from = periodStart(save.limit.per);
+  const rows = (save.plays || []).map(x => (typeof x === 'number' ? { t: x, ms: 0 } : x)).filter(x => x.t >= from);
+  return save.limit.kind === 'minutes' ? rows.reduce((sum, x) => sum + x.ms, 0) / 60000 : rows.length;
+}
+const limitReached = () => limitOn() && usedThisPeriod() >= save.limit.n;
+const fmtClock = t => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+function fmtWait(ms) {
+  const m = Math.max(1, Math.ceil(ms / 60000));
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+}
+function amountText(n) {
+  return save.limit.kind === 'minutes' ? `${n} minute${n === 1 ? '' : 's'}` : `${n} round${n === 1 ? '' : 's'}`;
+}
+function updateLock() {
+  const locked = limitReached();
+  const fresh = S && !S.won && S.moves === 0 && !(S.history && S.history.length);
+  const show = locked && fresh && $('winOverlay').hidden && !replay;
+  $('lockOverlay').hidden = !show;
+  if (show) { tStart = performance.now(); S.elapsed = 0; } // the clock doesn't run while resting
+  if (locked) {
+    const end = periodEnd(save.limit.per);
+    $('lockText').textContent = `You've played your ${amountText(save.limit.n)} ${save.limit.per === 'hour' ? 'for this hour' : 'for today'}.`;
+    $('lockSub').textContent = `Next round at ${fmtClock(end)} (in ${fmtWait(end - Date.now())})`;
+  }
+  const nb = $('nextBtn');
+  nb.disabled = locked;
+  nb.textContent = locked ? `Next round at ${fmtClock(periodEnd(save.limit.per))}` : 'Next level';
+  $('winMenuBtn').hidden = !locked;
+  if (!$('menuOverlay').hidden) refreshLimitUi();
+}
+function fillAmounts(kind, value) {
+  const sel = $('limitN');
+  sel.innerHTML = (LIMIT_AMOUNTS[kind] || []).map(v => `<option value="${v}">${v}</option>`).join('');
+  const list = LIMIT_AMOUNTS[kind] || [];
+  sel.value = String(list.includes(value) ? value : list[Math.min(2, list.length - 1)] || '');
+}
+function refreshLimitUi() {
+  const L = save.limit || { kind: 'off', n: 0, per: 'day' };
+  const on = limitOn(), locked = limitReached();
+  $('limitKind').value = on ? L.kind : 'off';
+  fillAmounts(on ? L.kind : 'rounds', L.n);
+  $('limitPer').value = L.per || 'day';
+  $('limitN').hidden = $('limitPer').hidden = !on;
+  $('limitKind').disabled = $('limitN').disabled = $('limitPer').disabled = locked;
+  let msg = 'Play as much as you like.';
+  if (locked) msg = `Limit reached. You can change this after ${fmtClock(periodEnd(L.per))}.`;
+  else if (on) {
+    const used = usedThisPeriod();
+    const usedTxt = L.kind === 'minutes' ? `${Math.floor(used)} of ${L.n} min` : `${used} of ${L.n} rounds`;
+    msg = `${usedTxt} played ${L.per === 'hour' ? 'this hour' : 'today'} · resets at ${fmtClock(periodEnd(L.per))}. ` +
+      (L.kind === 'minutes' ? 'The round you are on always finishes. ' : '') + 'Locks once reached.';
+  }
+  $('limitStatus').textContent = msg;
+}
+function onLimitChange(e) {
+  if (limitReached()) { refreshLimitUi(); return; }
+  const kind = $('limitKind').value;
+  if (kind === 'off') save.limit = { kind: 'off', n: 0, per: $('limitPer').value || 'day' };
+  else {
+    if (e && e.target.id === 'limitKind') fillAmounts(kind, -1);
+    save.limit = { kind, n: +$('limitN').value, per: $('limitPer').value || 'day' };
+  }
+  persist(); refreshLimitUi(); updateLock();
+}
+['limitKind', 'limitN', 'limitPer'].forEach(id => { $(id).onchange = onLimitChange; });
+$('lockMenuBtn').onclick = () => $('menuBtn').onclick();
+$('winMenuBtn').onclick = () => $('menuBtn').onclick();
+setInterval(updateLock, 15000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) updateLock(); });
+
 // ---------------------------------------------------------------- boot
 function startRound() {
   newRound();
   resetView(); layout(); updateHud(); requestRender();
+  updateLock();
 }
 function boot() {
   buildPatterns();
@@ -1322,7 +1416,7 @@ function boot() {
   } else {
     newRound(); resetView();
   }
-  resize(); updateHud();
+  resize(); updateHud(); updateLock();
 }
 ['touchend', 'click', 'keydown'].forEach(ev => window.addEventListener(ev, () => Sound.init(), { passive: true }));
 window.addEventListener('pageshow', e => { if (e.persisted) Sound.reset(); });
