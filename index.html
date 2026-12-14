@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#f2b36b">
+<meta name="description" content="Sort the coloured sand into jars. Offline puzzle game.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Sand Sort">
+<title>Sand Sort</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="bg"></canvas>
+<div id="app">
+  <header>
+    <button class="icon-btn" id="menuBtn" aria-label="Menu">
+      <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+    <div class="title">
+      <div id="levelLbl">Level 1</div>
+      <div id="diffLbl">Difficulty 1</div>
+    </div>
+    <div class="moves"><span id="movesLbl">0</span><small>moves</small></div>
+  </header>
+
+  <canvas id="board"></canvas>
+
+  <footer>
+    <button class="tool" id="undoBtn"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg><span>Undo</span></button>
+    <button class="tool" id="restartBtn"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg><span>Restart</span></button>
+    <button class="tool" id="hintBtn"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V16h8v-1.3A7 7 0 0 0 12 2z"/></svg><span>Hint</span></button>
+    <button class="tool" id="jarBtn"><svg viewBox="0 0 24 24"><path d="M7 3v14a5 5 0 0 0 10 0V3"/><path d="M5 3h14"/><path d="M12 9v6M9 12h6"/></svg><span>+ Jar</span></button>
+  </footer>
+</div>
+
+<div class="overlay" id="winOverlay" hidden>
+  <div class="card">
+    <div class="burst">✦</div>
+    <h2>Sorted!</h2>
+    <p id="winText">Level complete</p>
+    <p class="sub" id="winSub"></p>
+    <button class="primary" id="nextBtn">Next level</button>
+  </div>
+</div>
+
+<div class="overlay" id="menuOverlay" hidden>
+  <div class="card">
+    <h2>Sand Sort</h2>
+    <div class="stats" id="stats"></div>
+    <label class="toggle"><input type="checkbox" id="soundChk"><span>Sound</span></label>
+    <label class="toggle"><input type="checkbox" id="vibeChk"><span>Vibration</span></label>
+    <p class="howto">Tap a jar, then tap another to pour. Sand only lands on the same colour or in an empty jar. Fill every jar with a single colour.</p>
+    <button class="danger" id="resetBtn">Reset progress</button>
+    <button class="primary" id="closeMenuBtn">Continue</button>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script src="game.js"></script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+}
+</script>
+</body>
+</html>
