@@ -86,6 +86,8 @@ button.secondary svg { stroke: #c0601f; width: 20px; height: 20px; }
 button.secondary:active { transform: scale(.97); }
 button.danger { background: none; color: #b5492a; box-shadow: none; height: 40px; font-size: 15px; }
 .toggle { display: flex; align-items: center; justify-content: space-between; padding: 10px 4px; font-weight: 700; font-size: 17px; border-bottom: 1px solid rgba(106,58,23,.12); }
+.slider { display: flex; align-items: center; gap: 14px; padding: 10px 4px; font-weight: 700; font-size: 17px; border-bottom: 1px solid rgba(106,58,23,.12); }
+.slider input { flex: 1; accent-color: #e07a2a; }
 .toggle input { width: 22px; height: 22px; accent-color: #e07a2a; order: 2; }
 .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0 8px; }
 .stats div { background: rgba(224, 122, 42, .12); border-radius: 14px; padding: 8px 4px; font-size: 11px; font-weight: 700; }

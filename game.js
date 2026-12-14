@@ -42,7 +42,7 @@ function shapeFor(level) {
 
 // ---------------------------------------------------------------- storage
 const STORE_KEY = 'sandsort.v1';
-const defaults = { level: 1, rating: 1, solved: 0, sfx: true, celebrate: true, vibe: true, symbols: false, current: null };
+const defaults = { level: 1, rating: 1, solved: 0, sfx: true, celebrate: true, volume: 80, vibe: true, symbols: false, current: null };
 let save = Object.assign({}, defaults);
 try { Object.assign(save, JSON.parse(localStorage.getItem(STORE_KEY) || '{}')); } catch (e) { /* ignore */ }
 // Older saves had one 'sound' switch: carry it over to both new switches.
@@ -225,11 +225,14 @@ const Sound = (() => {
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -10; comp.ratio.value = 2.5;
     comp.connect(ctx.destination);
-    master = ctx.createGain(); master.gain.value = 0.68; master.connect(comp);
+    master = ctx.createGain(); master.gain.value = volGain(); master.connect(comp);
     verb = ctx.createConvolver(); verb.buffer = irBuf;
     const wet = ctx.createGain(); wet.gain.value = 0.1;
     verb.connect(wet); wet.connect(comp);
   }
+  // Volume slider: 100 = loudest; each step is 0.4 dB, so 80 (default) = -8 dB.
+  const volGain = () => 0.68 * Math.pow(10, ((save.volume ?? 80) - 100) * 0.4 / 20);
+  function setVolume() { if (master && ctx) master.gain.setTargetAtTime(volGain(), ctx.currentTime, 0.02); }
   function unlock() {
     // A silent buffer played inside a user gesture starts audio on iOS.
     try { const b = ctx.createBufferSource(); b.buffer = ctx.createBuffer(1, 1, ctx.sampleRate); b.connect(ctx.destination); b.start(0); } catch (e) { /* ignore */ }
@@ -388,7 +391,7 @@ const Sound = (() => {
   }
   // Per-sound loudness, set by measuring rendered peaks: taps/knock/cork peak around
   // -12..-14 dBFS, sand around -16, and the chime ~8 dB below the knock (it sustains, so it sounds louder than its peak).
-  const LEVEL = { tap: 7.8, knock: 3.6, cork: 0.85, pour: 3.2, win: 2.1 };
+  const LEVEL = { tap: 5.8, knock: 3.6, cork: 0.85, pour: 3.2, win: 2.1 };
   // Route everything a sound creates through its own gain stage.
   function bus(level, fn) {
     const m = master, v = verb;
@@ -398,7 +401,7 @@ const Sound = (() => {
     try { fn(); } finally { master = m; verb = v; }
   }
   const wrap = (name, fn) => (...a) => { if (ctx) bus(LEVEL[name], () => fn(...a)); };
-  return { init, reset, LEVEL, pour: wrap('pour', pour), tap: wrap('tap', tap), knock: wrap('knock', knock), cork: wrap('cork', cork), win: wrap('win', win) };
+  return { init, reset, LEVEL, setVolume, pour: wrap('pour', pour), tap: wrap('tap', tap), knock: wrap('knock', knock), cork: wrap('cork', cork), win: wrap('win', win) };
 })();
 // Haptics. Android: Vibration API.
 // iOS has no Vibration API. iOS plays its own haptic when the user toggles a switch
@@ -1279,19 +1282,21 @@ $('nextBtn').onclick = () => {
 };
 $('menuBtn').onclick = () => {
   Sound.init();
-  $('sfxChk').checked = save.sfx; $('celebChk').checked = save.celebrate; $('symChk').checked = save.symbols; $('vibeChk').checked = save.vibe;
+  $('volRange').value = save.volume ?? 80; $('sfxChk').checked = save.sfx; $('celebChk').checked = save.celebrate; $('symChk').checked = save.symbols; $('vibeChk').checked = save.vibe;
   $('stats').innerHTML = `<div><b>${save.solved}</b>solved</div><div><b>${save.perfect || 0}</b>perfect</div><div><b>${S.level}</b>level</div><div><b>${Math.floor(save.rating)}</b>difficulty</div>`;
   $('menuOverlay').hidden = false;
 };
 $('closeMenuBtn').onclick = () => { $('menuOverlay').hidden = true; };
 $('sfxChk').onchange = e => { save.sfx = e.target.checked; persist(); };
+$('volRange').oninput = e => { save.volume = +e.target.value; Sound.setVolume(); };
+$('volRange').onchange = e => { save.volume = +e.target.value; persist(); Sound.init(); Sound.setVolume(); Sound.tap(0.5); };
 $('celebChk').onchange = e => { save.celebrate = e.target.checked; persist(); };
 $('symChk').onchange = e => { save.symbols = e.target.checked; persist(); requestRender(); };
 $('vibeChk').onchange = e => { save.vibe = e.target.checked; persist(); };
 $('resetBtn').onclick = () => {
   if (!confirm('Reset all progress? This cannot be undone.')) return;
-  const { sfx, celebrate, vibe, symbols } = save;
-  save = Object.assign({}, defaults, { sfx, celebrate, vibe, symbols });
+  const { sfx, celebrate, volume, vibe, symbols } = save;
+  save = Object.assign({}, defaults, { sfx, celebrate, volume, vibe, symbols });
   persist();
   $('menuOverlay').hidden = true;
   startRound();
