@@ -182,11 +182,19 @@ function hasMoves() {
 // ---------------------------------------------------------------- audio
 const Sound = (() => {
   let ctx = null, grainBuf = null, pinkBuf = null, master = null, verb = null;
+  function unlock() {
+    // Play a silent buffer inside the user gesture: required by iOS to start audio.
+    try { const b = ctx.createBufferSource(); b.buffer = ctx.createBuffer(1, 1, 22050); b.connect(ctx.destination); b.start(0); } catch (e) { /* ignore */ }
+    if (ctx.state !== 'running') ctx.resume().catch(() => {});
+  }
   function init() {
-    if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+    // iOS 17+: play even when the ring/silent switch is on silent.
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* ignore */ }
+    if (ctx) { if (ctx.state !== 'running') unlock(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     ctx = new AC();
+    unlock();
     const sr = ctx.sampleRate;
     const comp = ctx.createDynamicsCompressor();
     comp.connect(ctx.destination);
@@ -229,7 +237,11 @@ const Sound = (() => {
       }
     }
   }
-  const on = () => save.sound && ctx;
+  const on = () => {
+    if (!save.sound || !ctx) return false;
+    if (ctx.state !== 'running') ctx.resume().catch(() => {});
+    return true;
+  };
   function out(node, dry = 1, wet = 1) {
     const d = ctx.createGain(); d.gain.value = dry; node.connect(d); d.connect(master);
     const w = ctx.createGain(); w.gain.value = wet; node.connect(w); w.connect(verb);
@@ -315,7 +327,28 @@ const Sound = (() => {
   }
   return { init, pour, tink, thud, complete, win, buzz };
 })();
-function vibrate(p) { if (save.vibe && navigator.vibrate) try { navigator.vibrate(p); } catch (e) { /* ignore */ } }
+// Android: Vibration API. iOS has no Vibration API, but Safari 18+ plays a haptic
+// tick when a switch control is toggled, so we toggle a hidden one.
+let hapticLabel = null;
+function iosTick() {
+  if (!hapticLabel) {
+    hapticLabel = document.createElement('label');
+    hapticLabel.setAttribute('aria-hidden', 'true');
+    hapticLabel.style.cssText = 'position:fixed;left:-100px;top:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none';
+    const input = document.createElement('input');
+    input.type = 'checkbox'; input.setAttribute('switch', ''); input.tabIndex = -1;
+    hapticLabel.appendChild(input);
+    document.body.appendChild(hapticLabel);
+  }
+  hapticLabel.click();
+}
+function vibrate(p) {
+  if (!save.vibe) return;
+  try {
+    if (navigator.vibrate) { navigator.vibrate(p); return; }
+    iosTick();
+  } catch (e) { /* ignore */ }
+}
 
 // ---------------------------------------------------------------- graphics helpers
 const board = document.getElementById('board');
@@ -359,7 +392,8 @@ function buildPatterns() {
 
 // Calm desert at dusk: dark, cool and low-saturation so every sand colour stands out.
 function drawBackground() {
-  const w = window.innerWidth, h = window.innerHeight;
+  const br = bg.getBoundingClientRect();
+  const w = Math.max(br.width, window.innerWidth), h = Math.max(br.height, window.innerHeight);
   bg.width = w * DPR; bg.height = h * DPR;
   const g = bg.getContext('2d');
   g.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -851,7 +885,7 @@ function startPour(i, j) {
 function startPourSound() {
   const from = S.jars[anim.j].length / S.cap;
   Sound.pour(anim.dur.pour / 1000, from, from + anim.amt / S.cap);
-  vibrate(8);
+  if (navigator.vibrate) vibrate(8);
 }
 function commitPour(now) {
   const { i, j, amt } = anim;
@@ -988,6 +1022,7 @@ board.addEventListener('pointerdown', e => {
   } else if (selected === k) {
     selected = -1; Sound.tink(0.85);
   } else if (pourAmount(selected, k)) {
+    vibrate(12);
     startPour(selected, k);
   } else {
     shakes[k] = performance.now(); Sound.buzz(); vibrate([10, 30, 10]);
@@ -1098,6 +1133,7 @@ function boot() {
   }
   resize(); updateHud();
 }
+['touchend', 'click', 'keydown'].forEach(ev => window.addEventListener(ev, () => Sound.init(), { passive: true }));
 window.addEventListener('resize', resize);
 document.addEventListener('visibilitychange', () => {
   if (!S || S.won) return;

@@ -22,9 +22,11 @@
 - [x] No upper limit: past ~difficulty 80 every round uses the top settings, endlessly
 - [x] Custom domain CNAME sandsort.joe.gl
 - [x] Dusk background (dark, cool) for strong contrast with every sand colour
+- [x] iOS fixes: audio unlock on touchend/click + audioSession "playback" (plays with silent switch on), haptics via iOS 18 switch-toggle, background fills home-indicator area
+- [x] Service worker is network-first with auto-reload, so updates appear on next launch
 
 ## To do
 - [ ] Turn on GitHub Pages (Settings → Pages → main / root)
-- [ ] Test on real iOS and Android devices (install to home screen, sound, vibration)
+- [ ] Re-test on iPhone after update: sound, haptics, bottom strip
 - [ ] Cloudflare DNS: CNAME sandsort → glombek.github.io (DNS only), then Enforce HTTPS
 - [ ] Ideas: hidden "mystery" layers at high difficulty, daily puzzle
