@@ -357,40 +357,51 @@ function buildPatterns() {
   });
 }
 
+// Calm desert at dusk: dark, cool and low-saturation so every sand colour stands out.
 function drawBackground() {
   const w = window.innerWidth, h = window.innerHeight;
   bg.width = w * DPR; bg.height = h * DPR;
   const g = bg.getContext('2d');
   g.setTransform(DPR, 0, 0, DPR, 0, 0);
   const sky = g.createLinearGradient(0, 0, 0, h);
-  sky.addColorStop(0, '#f7c98b'); sky.addColorStop(0.45, '#f2a766'); sky.addColorStop(1, '#d9774a');
+  sky.addColorStop(0, '#101823'); sky.addColorStop(0.55, '#1a2635'); sky.addColorStop(1, '#202c3b');
   g.fillStyle = sky; g.fillRect(0, 0, w, h);
-  // sun
-  const sx = w * 0.78, sy = h * 0.2, sr = Math.min(w, h) * 0.16;
-  const sun = g.createRadialGradient(sx, sy, sr * 0.2, sx, sy, sr * 2.4);
-  sun.addColorStop(0, 'rgba(255,245,210,0.95)'); sun.addColorStop(0.3, 'rgba(255,225,160,0.45)'); sun.addColorStop(1, 'rgba(255,200,140,0)');
-  g.fillStyle = sun; g.fillRect(0, 0, w, h);
-  // dunes
+  const rnd = mulberry32(42);
+  // stars
+  for (let i = 0; i < w * h / 5000; i++) {
+    g.globalAlpha = 0.15 + rnd() * 0.45;
+    g.fillStyle = '#e8eef7';
+    g.beginPath(); g.arc(rnd() * w, rnd() * h * 0.6, rnd() * 1.1 + 0.3, 0, 6.283); g.fill();
+  }
+  g.globalAlpha = 1;
+  // soft moon glow
+  const mx = w * 0.8, my = h * 0.13, mr = Math.min(w, h) * 0.05;
+  const glow = g.createRadialGradient(mx, my, mr * 0.5, mx, my, mr * 6);
+  glow.addColorStop(0, 'rgba(230,220,200,0.20)'); glow.addColorStop(1, 'rgba(230,220,200,0)');
+  g.fillStyle = glow; g.fillRect(0, 0, w, h);
+  g.fillStyle = 'rgba(240,232,215,0.85)';
+  g.beginPath(); g.arc(mx, my, mr, 0, 6.283); g.fill();
+  // dunes with a faint warm rim of last light
   const dunes = [
-    { y: 0.62, a: 0.06, f: 1.3, c1: '#e9955a', c2: '#d9804a' },
-    { y: 0.74, a: 0.07, f: 0.9, c1: '#de8350', c2: '#c86d3f' },
-    { y: 0.86, a: 0.05, f: 1.7, c1: '#cf7044', c2: '#b85d37' },
+    { y: 0.66, a: 0.05, f: 1.3, c1: '#1d2a38', c2: '#18232f' },
+    { y: 0.77, a: 0.06, f: 0.9, c1: '#18222e', c2: '#131b25' },
+    { y: 0.88, a: 0.04, f: 1.7, c1: '#121a23', c2: '#0e141b' },
   ];
   dunes.forEach((d, i) => {
+    const pts = [];
+    for (let x = 0; x <= w; x += 8) pts.push([x, h * d.y + Math.sin(x / w * Math.PI * d.f + i * 2) * h * d.a + Math.sin(x / w * 9 + i) * h * 0.006]);
     g.beginPath(); g.moveTo(0, h);
-    for (let x = 0; x <= w; x += 8) {
-      const y = h * d.y + Math.sin(x / w * Math.PI * d.f + i * 2) * h * d.a + Math.sin(x / w * 9 + i) * h * 0.008;
-      g.lineTo(x, y);
-    }
+    pts.forEach(([x, y]) => g.lineTo(x, y));
     g.lineTo(w, h); g.closePath();
     const gr = g.createLinearGradient(0, h * (d.y - d.a), 0, h);
     gr.addColorStop(0, d.c1); gr.addColorStop(1, d.c2);
     g.fillStyle = gr; g.fill();
+    g.beginPath(); pts.forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y)));
+    g.strokeStyle = 'rgba(214,160,110,0.16)'; g.lineWidth = 1.5; g.stroke();
   });
-  // fine grain over everything
-  const rnd = mulberry32(99);
-  g.globalAlpha = 0.08;
-  for (let i = 0; i < w * h / 60; i++) { g.fillStyle = rnd() < 0.5 ? '#fff' : '#7a3a10'; g.fillRect(rnd() * w, rnd() * h, 1, 1); }
+  // fine grain
+  g.globalAlpha = 0.05;
+  for (let i = 0; i < w * h / 60; i++) { g.fillStyle = rnd() < 0.5 ? '#fff' : '#000'; g.fillRect(rnd() * w, rnd() * h, 1, 1); }
   g.globalAlpha = 1;
 }
 
@@ -563,15 +574,15 @@ function drawJar(k, x, y, w, h, now, highlight, noShadow) {
   ctx.save();
   ctx.translate(x, y);
   if (!noShadow) {
-    ctx.fillStyle = 'rgba(90,35,5,0.16)';
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
     ctx.beginPath(); ctx.ellipse(w / 2, h + 5, w * 0.52 * Math.max(0.55, sh.f(0.1)), w * 0.11, 0, 0, 6.283); ctx.fill();
   }
   // glass back
   bottlePath(ctx, shape, w, h);
   const glass = ctx.createLinearGradient(0, 0, w, 0);
-  glass.addColorStop(0, 'rgba(255,255,255,0.22)');
-  glass.addColorStop(0.5, 'rgba(255,255,255,0.07)');
-  glass.addColorStop(1, 'rgba(255,255,255,0.25)');
+  glass.addColorStop(0, 'rgba(255,255,255,0.16)');
+  glass.addColorStop(0.5, 'rgba(255,255,255,0.05)');
+  glass.addColorStop(1, 'rgba(255,255,255,0.18)');
   ctx.fillStyle = glass; ctx.fill();
 
   // sand

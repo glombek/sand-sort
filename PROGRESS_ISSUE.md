@@ -21,6 +21,7 @@
 - [x] Play timer (pauses in background); time and par included in sharing
 - [x] No upper limit: past ~difficulty 80 every round uses the top settings, endlessly
 - [x] Custom domain CNAME sandsort.joe.gl
+- [x] Dusk background (dark, cool) for strong contrast with every sand colour
 
 ## To do
 - [ ] Turn on GitHub Pages (Settings → Pages → main / root)

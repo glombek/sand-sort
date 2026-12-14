@@ -1,5 +1,5 @@
 // Cache-first service worker so the game runs fully offline.
-const CACHE = 'sandsort-v3';
+const CACHE = 'sandsort-v4';
 const ASSETS = [
   './', 'index.html', 'style.css', 'game.js', 'solver.js', 'par-worker.js', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'
