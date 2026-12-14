@@ -39,6 +39,7 @@
 - [x] Knock and cork ~2.5x louder, glass tap ~1.4x, gentler limiter
 - [x] Sound levels set by measurement (+~10 dB effects): taps/knock/cork peak -11..-15 dBFS, sand -17, chime ~8 dB below the knock; cork rebuilt as squeak + pop and knock raised in pitch so phone speakers play them
 - [x] Volume slider in the menu (default -8 dB); glass tap a further -2.5 dB
+- [x] Palette re-chosen by measurement: worst pair under any colour-vision type 6.1 → 15.6 CIEDE2000 (calm chroma cap, ordered for early levels); glass tap -3.5 dB
 
 ## To do
 - [ ] Turn on GitHub Pages (Settings → Pages → main / root)

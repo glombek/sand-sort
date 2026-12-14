@@ -8,6 +8,9 @@ An offline mobile puzzle game (PWA): sort the coloured sand so that each jar hol
 - **Offline:** a service worker caches every file, and the game can be installed to the home screen.
 - **Sound:** granular sand-pour audio synthesised with Web Audio (no audio files).
 
+## Colours
+The palette in `game.js` was chosen with `python3 tools/palette.py` (needs numpy). It keeps every pair of colours at least 15.6 CIEDE2000 apart for normal vision and for simulated protanopia, deuteranopia and tritanopia. Re-run it before changing colours.
+
 ## Hosting
 Static files only. Enable GitHub Pages on the `main` branch (root). All paths are relative, so it works from a project subpath.
 

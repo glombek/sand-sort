@@ -2,22 +2,24 @@
 'use strict';
 
 // ---------------------------------------------------------------- palette
-// Calm, colour-blind aware palette (based on Paul Tol's muted / light schemes).
-// Neighbouring indices differ strongly in lightness as well as hue; early levels
-// only use the first few, which are the most distinct.
+// Calm, colour-blind safe palette, chosen by measurement: every pair of colours stays at
+// least 15.6 CIEDE2000 apart for normal vision AND simulated protanopia, deuteranopia
+// and tritanopia (Machado 2009), with saturation capped for a calm look and every
+// colour clearly visible on the dark background. Ordered so each level's colours are
+// as distinct as possible: the first 3 are >= 37 apart, the first 4 >= 33.
 const PALETTE = [
-  '#3b3486', // indigo   (dark)
-  '#e3cf7e', // sand     (light)
-  '#cc6677', // rose     (mid)
-  '#4fae9e', // teal     (mid)
-  '#f4efe6', // cream    (very light)
-  '#882255', // wine     (dark)
-  '#9fd3ef', // sky      (light)
-  '#1d7a3e', // pine     (dark)
-  '#ee9a72', // apricot  (mid-light)
-  '#a65aa0', // orchid   (mid)
-  '#a3a33f', // olive    (mid)
-  '#45444d', // slate    (very dark)
+  '#882f07', // rust
+  '#b8befe', // periwinkle
+  '#dbb64c', // ochre
+  '#4459a9', // denim
+  '#b47308', // amber
+  '#7d82d9', // lavender blue
+  '#b5fbf5', // ice
+  '#52b0ab', // teal
+  '#6f5c51', // umber
+  '#e5f3be', // pale lime
+  '#a0a27e', // sage
+  '#716f82', // dusk grey
 ];
 // Optional symbols drawn on each layer (menu → Colour-blind symbols).
 const SYMBOLS = ['circle', 'triangle', 'square', 'diamond', 'plus', 'ring', 'star', 'cross', 'hex', 'dots', 'chevron', 'bar'];
@@ -391,7 +393,7 @@ const Sound = (() => {
   }
   // Per-sound loudness, set by measuring rendered peaks: taps/knock/cork peak around
   // -12..-14 dBFS, sand around -16, and the chime ~8 dB below the knock (it sustains, so it sounds louder than its peak).
-  const LEVEL = { tap: 5.8, knock: 3.6, cork: 0.85, pour: 3.2, win: 2.1 };
+  const LEVEL = { tap: 3.9, knock: 3.6, cork: 0.85, pour: 3.2, win: 2.1 };
   // Route everything a sound creates through its own gain stage.
   function bus(level, fn) {
     const m = master, v = verb;
