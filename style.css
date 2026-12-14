@@ -87,6 +87,20 @@ button.danger { background: none; color: #b5492a; box-shadow: none; height: 40px
 .stats b { display: block; font-size: 20px; }
 .howto { font-size: 13px !important; opacity: .8; text-align: left; line-height: 1.4; }
 
+button.secondary[hidden] { display: none; }
+button.secondary + button.secondary { margin-top: 10px; }
+#replayBar {
+  position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 15;
+  display: flex; align-items: center; gap: 14px; padding: 8px 8px 8px 20px; border-radius: 999px;
+  background: rgba(20, 28, 40, .88); box-shadow: 0 8px 24px rgba(0,0,0,.35); font-weight: 700; white-space: nowrap;
+}
+#replayBar[hidden] { display: none; }
+#replayBar button {
+  border: 0; border-radius: 999px; height: 40px; padding: 0 18px; font: inherit; font-weight: 800; cursor: pointer;
+  color: #fff; background: linear-gradient(180deg, #f6a64a, #e07a2a);
+}
+body.replaying footer { opacity: 0; pointer-events: none; }
+body.replaying header .icon-btn { pointer-events: none; opacity: .4; }
 #toast {
   position: fixed; left: 50%; bottom: calc(100px + env(safe-area-inset-bottom)); z-index: 20;
   transform: translate(-50%, 20px); opacity: 0; pointer-events: none;

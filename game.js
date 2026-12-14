@@ -151,7 +151,7 @@ function requestPar() {
 }
 function onPar(r) {
   if (!S || r.id !== roundId() || r.par == null) return;
-  S.par = r.par; S.parExact = r.exact;
+  S.par = r.par; S.parExact = r.exact; S.parMoves = r.moves;
   save.current = S; persist();
   updateHud();
   if (!document.getElementById('winOverlay').hidden) renderWin();
@@ -901,6 +901,12 @@ function startPourSound() {
 }
 function commitPour(now) {
   const { i, j, amt } = anim;
+  if (replay) {
+    for (let n = 0; n < amt; n++) S.jars[j].push(S.jars[i].pop());
+    if (isComplete(S.jars[j], S.cap)) { lids[j] = now; burst(j); Sound.complete(); }
+    replay.idx++; updateReplayBar();
+    return;
+  }
   S.history.push(JSON.stringify(S.jars));
   if (S.history.length > 300) S.history.shift();
   for (let n = 0; n < amt; n++) S.jars[j].push(S.jars[i].pop());
@@ -913,6 +919,8 @@ function commitPour(now) {
   updateHud();
 }
 function afterMove() {
+  if (replay) { replayStep(); return; }
+  if (S.won) { requestRender(); return; }
   if (isWon()) {
     setTimeout(onWin, 450);
   } else if (!hasMoves()) {
@@ -963,6 +971,47 @@ function renderWin() {
   if (pr.par && !pr.perfect && lastWin.clean) sub += ' · no hints or undos!';
   document.getElementById('winSub').textContent = sub;
   document.querySelector('#winOverlay h2').textContent = pr.par && pr.perfect ? 'Perfect!' : 'Sorted!';
+  document.getElementById('parBtn').hidden = !(pr.par && !pr.perfect && S && S.level === lastWin.level);
+}
+
+// ---------------------------------------------------------------- par solution replay
+let replay = null; // { moves, idx }
+function updateReplayBar() {
+  if (replay) document.getElementById('replayText').textContent = `Par solution · ${replay.idx} / ${replay.moves.length}`;
+}
+function startReplay() {
+  if (!lastWin || !S || S.level !== lastWin.level || busy) return;
+  let moves = S.parMoves;
+  if (!moves) { const r = astar(JSON.parse(S.initial), S.cap, 120000, 1) || hintPath(JSON.parse(S.initial), S.cap); moves = r && r.moves; }
+  if (!moves || !moves.length) { toast('Par solution not available'); return; }
+  S.jars = JSON.parse(S.initial);
+  replay = { moves, idx: 0 };
+  resetView(); layout(); requestRender();
+  document.getElementById('winOverlay').hidden = true;
+  document.getElementById('replayBar').hidden = false;
+  document.body.classList.add('replaying');
+  updateReplayBar();
+  setTimeout(replayStep, 600);
+}
+function replayStep() {
+  if (!replay) return;
+  if (replay.idx >= replay.moves.length) { setTimeout(endReplay, 1200); return; }
+  const [i, j] = replay.moves[replay.idx];
+  const r = replay;
+  setTimeout(() => {
+    if (replay !== r) return;
+    selected = i; Sound.tap(S.jars[i].length / S.cap, 0.6); requestRender();
+    setTimeout(() => { if (replay === r) startPour(i, j); }, 420);
+  }, 260);
+}
+function endReplay() {
+  if (!replay) return;
+  replay = null;
+  selected = -1;
+  document.getElementById('replayBar').hidden = true;
+  document.body.classList.remove('replaying');
+  requestRender();
+  document.getElementById('winOverlay').hidden = false;
 }
 
 // ---------------------------------------------------------------- share
@@ -1025,7 +1074,7 @@ function hitJar(px, py) {
 const fillOf = k => S.jars[k].length / S.cap;
 board.addEventListener('pointerdown', e => {
   Sound.init();
-  if (busy || !S) return;
+  if (busy || !S || replay) return;
   const rect = board.getBoundingClientRect();
   const k = hitJar(e.clientX - rect.left, e.clientY - rect.top);
   if (k < 0) { if (selected >= 0) Sound.tap(fillOf(selected), 0.5); selected = -1; requestRender(); return; }
@@ -1104,6 +1153,8 @@ $('jarBtn').onclick = () => {
   Sound.knock();
 };
 $('shareBtn').onclick = () => { Sound.init(); Sound.tap(0.2, 0.7); shareResult(); };
+$('parBtn').onclick = () => { Sound.init(); startReplay(); };
+$('replayDone').onclick = () => { Sound.init(); endReplay(); };
 $('nextBtn').onclick = () => {
   Sound.init();
   $('winOverlay').hidden = true;

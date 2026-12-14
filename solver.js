@@ -137,13 +137,13 @@ function astar(jars, cap, maxNodes = 80000, weight = 1) {
 // within budget; otherwise the best near-optimal answer found.
 function computePar(jars, cap) {
   let r = astar(jars, cap, 120000, 1);
-  if (r) return { par: r.moves.length, exact: true };
+  if (r) return { par: r.moves.length, exact: true, moves: r.moves };
   for (const w of [1.3, 1.8, 3]) {
     r = astar(jars, cap, 120000, w);
-    if (r) return { par: r.moves.length, exact: false };
+    if (r) return { par: r.moves.length, exact: false, moves: r.moves };
   }
   r = solve(jars, cap, 300000);
-  return r ? { par: r.moves.length, exact: false } : { par: null, exact: false };
+  return r ? { par: r.moves.length, exact: false, moves: r.moves } : { par: null, exact: false, moves: null };
 }
 
 // Best next pour for a hint (fast, near-optimal).
