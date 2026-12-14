@@ -207,10 +207,10 @@ const Sound = (() => {
     grainBuf = mk(2, sr * 2);
     for (let ch = 0; ch < 2; ch++) {
       const d = grainBuf.getChannelData(ch);
-      for (let g = 0; g < 5000; g++) {
+      for (let g = 0; g < 1700; g++) {
         const pos = Math.floor(Math.random() * d.length);
-        const amp = Math.pow(Math.random(), 3) * 0.5;
-        const decay = 20 + Math.random() * 70;
+        const amp = 0.15 + Math.pow(Math.random(), 2) * 0.5;
+        const decay = 6 + Math.random() * 18;
         for (let i = 0; i < decay * 5 && pos + i < d.length; i++) d[pos + i] += amp * Math.exp(-i / decay) * (Math.random() * 2 - 1);
       }
     }
@@ -264,37 +264,37 @@ const Sound = (() => {
     const g = ctx.createGain(); g.gain.value = depth;
     o.connect(g); g.connect(param); o.start(t); o.stop(stop);
   }
-  // Gentle flowing sand: soft filtered pink noise with a slow, subtle flutter,
-  // a whisper of grains and a quiet low bed that rises as the bottle fills.
+  // Smooth swell: eases in over the first ~35% and out over the last ~40%, then a soft tail.
+  function swell(param, t, dur, peak) {
+    const n = 96, curve = new Float32Array(n);
+    const ss = x => x * x * (3 - 2 * x);
+    for (let i = 0; i < n; i++) {
+      const x = i / (n - 1);
+      curve[i] = Math.max(0.00001, peak * ss(Math.min(1, x / 0.35)) * ss(Math.min(1, (1 - x) / 0.4)));
+    }
+    param.value = 0.00001;
+    param.setValueCurveAtTime(curve, t, dur);
+  }
+  // Trickling sand: a stream of tiny individual grain ticks over a faint hiss.
   function pour(duration, fillFrom, fillTo) {
     if (!on()) return;
-    const t = ctx.currentTime + 0.01, end = t + duration, stop = end + 0.8;
-    const ns = ctx.createBufferSource(); ns.buffer = pinkBuf; ns.loop = true;
-    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.5;
-    bp.frequency.setValueAtTime(650 + fillFrom * 350, t);
-    bp.frequency.linearRampToValueAtTime(750 + fillTo * 550, end);
-    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2400;
-    const flutter = ctx.createGain(); flutter.gain.value = 1;
-    lfo(4 + Math.random(), 0.07, flutter.gain, t, stop);
-    lfo(9 + Math.random() * 2, 0.04, flutter.gain, t, stop);
-    const sg = ctx.createGain(); env(sg, t, end, 0.16, 0.28, 0.6);
-    ns.connect(bp); bp.connect(lp); lp.connect(flutter); flutter.connect(sg); out(sg, 1, 0.5);
-    ns.start(t, Math.random() * 2); ns.stop(stop);
-
+    const t = ctx.currentTime + 0.02, dur = duration + 0.5, stop = t + dur + 0.1;
+    // grains
     const gs = ctx.createBufferSource(); gs.buffer = grainBuf; gs.loop = true;
-    gs.playbackRate.value = 0.7 + Math.random() * 0.15;
-    const gbp = ctx.createBiquadFilter(); gbp.type = 'bandpass'; gbp.frequency.value = 2600; gbp.Q.value = 0.6;
-    const gg = ctx.createGain(); env(gg, t, end, 0.035, 0.25, 0.4);
-    gs.connect(gbp); gbp.connect(gg); out(gg, 1, 0.5);
+    gs.playbackRate.value = 0.9 + Math.random() * 0.1;
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.8;
+    bp.frequency.setValueAtTime(3200 - fillFrom * 600, t);
+    bp.frequency.linearRampToValueAtTime(2900 - fillTo * 700, t + dur);
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 6000;
+    const gg = ctx.createGain(); swell(gg.gain, t, dur, 0.22);
+    gs.connect(bp); bp.connect(lp); lp.connect(gg); out(gg, 1, 0.35);
     gs.start(t, Math.random()); gs.stop(stop);
-
-    const ls = ctx.createBufferSource(); ls.buffer = pinkBuf; ls.loop = true;
-    const llp = ctx.createBiquadFilter(); llp.type = 'lowpass'; llp.Q.value = 0.7;
-    llp.frequency.setValueAtTime(180 + fillFrom * 150, t);
-    llp.frequency.linearRampToValueAtTime(200 + fillTo * 250, end);
-    const lg = ctx.createGain(); env(lg, t + 0.1, end, 0.12, 0.3, 0.6);
-    ls.connect(llp); llp.connect(lg); out(lg, 1, 0.2);
-    ls.start(t, Math.random() * 2); ls.stop(stop);
+    // faint airy hiss underneath
+    const hs = ctx.createBufferSource(); hs.buffer = pinkBuf; hs.loop = true;
+    const hp = ctx.createBiquadFilter(); hp.type = 'bandpass'; hp.frequency.value = 2400; hp.Q.value = 0.4;
+    const hg = ctx.createGain(); swell(hg.gain, t, dur, 0.022);
+    hs.connect(hp); hp.connect(hg); out(hg, 1, 0.3);
+    hs.start(t, Math.random() * 2); hs.stop(stop);
   }
   // One struck partial with its own decay.
   function partial(freq, when, decay, vol, wet = 0.6) {
@@ -306,33 +306,42 @@ const Sound = (() => {
     g.gain.exponentialRampToValueAtTime(0.0001, t + decay);
     o.connect(g); out(g, 1, wet); o.start(t); o.stop(t + decay + 0.05);
   }
-  // A tiny soft "tick" of contact.
+  // One soft, muffled struck partial.
+  function softPartial(freq, decay, vol, cutoff, wet) {
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator(); o.frequency.value = freq;
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = cutoff;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + decay);
+    o.connect(f); f.connect(g); out(g, 1, wet); o.start(t); o.stop(t + decay + 0.05);
+  }
   function contact(vol, cutoff) {
     const t = ctx.currentTime;
     const n = ctx.createBufferSource(); n.buffer = pinkBuf;
     const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = cutoff;
     const g = ctx.createGain();
-    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.025);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
     n.connect(f); f.connect(g); g.connect(master);
-    n.start(t, Math.random() * 2); n.stop(t + 0.04);
+    n.start(t, Math.random() * 2); n.stop(t + 0.07);
   }
-  // Gentle glass tap. Fuller bottles ring a little lower and shorter.
+  // Calm, dull glass tap (fingertip on a sand-filled bottle). Fuller = a touch lower.
   function tap(fill = 0.5, vol = 1) {
     if (!on()) return;
-    const f0 = (1500 + (1 - fill) * 700) * (0.98 + Math.random() * 0.04);
-    const len = 0.45 - fill * 0.2;
-    contact(0.05 * vol, 3000);
-    partial(f0, 0, len, 0.03 * vol);
-    partial(f0 * 2.74, 0, len * 0.45, 0.009 * vol);
-    partial(f0 * 5.1, 0, len * 0.2, 0.003 * vol);
+    const f0 = (980 + (1 - fill) * 260) * (0.98 + Math.random() * 0.04);
+    contact(0.05 * vol, 1100);
+    softPartial(f0, 0.32, 0.022 * vol, 1800, 0.45);
+    softPartial(f0 * 2.7, 0.12, 0.004 * vol, 1800, 0.3);
   }
-  // Dull knock: an empty bottle (or one that can't be poured into).
+  // Dull, hollow knock: an empty bottle (or one that won't take the sand).
   function knock() {
     if (!on()) return;
-    const f0 = 480 * (0.97 + Math.random() * 0.06);
-    contact(0.09, 900);
-    partial(f0, 0, 0.12, 0.035, 0.25);
-    partial(f0 * 2.3, 0, 0.06, 0.01, 0.2);
+    const f0 = 420 * (0.97 + Math.random() * 0.06);
+    contact(0.07, 700);
+    softPartial(f0, 0.16, 0.026, 900, 0.2);
+    softPartial(f0 * 2.2, 0.07, 0.006, 900, 0.15);
   }
   function chimeSeq(freqs, step, vol, len) {
     freqs.forEach((f, i) => { partial(f, i * step, len, vol); partial(f * 2.0, i * step, len * 0.4, vol * 0.2); });
@@ -701,7 +710,7 @@ function drawJar(k, x, y, w, h, now, highlight, noShadow) {
 
   // cork when complete
   if (lids[k]) {
-    const t = lids[k] < 0 ? 1 : Math.min(1, (now - lids[k]) / 380);
+    const t = lids[k] < 0 ? 1 : Math.min(1, (now - lids[k]) / 650);
     const drop = (1 - ease(t)) * -40;
     const lw = nw * 0.92, lh = w * 0.4;
     const lx = (w - lw) / 2, ly = -lh * 0.55 + drop;
@@ -765,19 +774,19 @@ function frame(now) {
   for (let k = 0; k < lifts.length; k++) {
     const target = (k === selected && !anim) ? 1 : 0;
     if (anim && k === anim.i) continue;
-    const nl = lifts[k] + (target - lifts[k]) * 0.3;
+    const nl = lifts[k] + (target - lifts[k]) * 0.14;
     if (Math.abs(nl - target) > 0.002) { lifts[k] = nl; active = true; } else lifts[k] = target;
   }
   // particles
   if (particles.length || sparkles.length) active = true;
   for (const p of particles) {
-    p.vy += 0.55; p.x += p.vx; p.y += p.vy;
+    p.vy += 0.28; p.x += p.vx; p.y += p.vy;
     if (p.y >= p.floor) p.dead = true;
   }
   particles = particles.filter(p => !p.dead);
-  for (const s of sparkles) { s.life -= 0.022; s.x += s.vx; s.y += s.vy; s.vy += 0.05; }
+  for (const s of sparkles) { s.life -= 0.014; s.x += s.vx; s.y += s.vy; s.vy += 0.05; }
   sparkles = sparkles.filter(s => s.life > 0);
-  if (hint || shakes.some(s => s && now - s < 400) || lids.some(l => l > 0 && now - l < 400)) active = true;
+  if (hint || shakes.some(s => s && now - s < 400) || lids.some(l => l > 0 && now - l < 700)) active = true;
 
   draw(now);
   if (active) requestRender();
@@ -811,12 +820,12 @@ function draw(now) {
   if (anim && anim.phase === 'pour') {
     const pose = pourPose(anim, now);
     const sy = surfaceY(anim.j);
-    const fade = Math.min(1, (1 - anim.p) * 6);
-    const sw = JW * 0.16 * Math.min(1, anim.p * 8) * fade;
+    const fade = Math.min(1, (1 - anim.p) * 4);
+    const sw = JW * 0.1 * Math.min(1, anim.p * 5) * fade;
     if (sw > 0.3) {
       ctx.save();
       const pat = patterns[anim.c];
-      if (pat.setTransform) pat.setTransform(new DOMMatrix().translate(0, (now * 0.35) % 128));
+      if (pat.setTransform) pat.setTransform(new DOMMatrix().translate(0, (now * 0.15) % 128));
       ctx.fillStyle = pat;
       ctx.beginPath();
       ctx.moveTo(pose.lip.x - sw / 2, pose.lip.y);
@@ -856,22 +865,22 @@ function emitGrains(now) {
   const pose = pourPose(anim, now);
   const floor = surfaceY(anim.j) - 2;
   const shades = grainShades[anim.c];
-  for (let n = 0; n < 7; n++) {
+  for (let n = 0; n < 3; n++) {
     particles.push({
       x: pose.lip.x + (Math.random() - 0.5) * JW * 0.16,
       y: pose.lip.y + Math.random() * 4,
       vx: (Math.random() - 0.5) * 0.9,
-      vy: Math.random() * 1.5,
+      vy: 0.3 + Math.random() * 0.8,
       s: Math.random() < 0.7 ? 1.6 : 2.4,
       col: shades[(Math.random() * shades.length) | 0],
       floor,
     });
   }
   // splash at the landing point
-  if (Math.random() < 0.6) {
+  if (Math.random() < 0.3) {
     const r = L[anim.j];
     particles.push({ x: r.x + r.w / 2 + (Math.random() - 0.5) * r.w * 0.5, y: floor - 2, vx: (Math.random() - 0.5) * 2.5,
-      vy: -1.5 - Math.random() * 2, s: 1.6, col: shades[(Math.random() * 5) | 0], floor: floor + 1 });
+      vy: -0.8 - Math.random() * 1.2, s: 1.6, col: shades[(Math.random() * 5) | 0], floor: floor + 1 });
   }
 }
 
@@ -891,7 +900,7 @@ function startPour(i, j) {
   const c = topOf(S.jars[i]);
   busy = true; hint = null;
   anim = { i, j, amt, c, phase: 'go', t0: performance.now(), p: 0,
-    dur: { go: 230, pour: 330 + 120 * amt, back: 240 } };
+    dur: { go: 480, pour: 750 + 260 * amt, back: 460 } };
   selected = -1;
   requestRender();
 }
@@ -1001,8 +1010,8 @@ function replayStep() {
   setTimeout(() => {
     if (replay !== r) return;
     selected = i; Sound.tap(S.jars[i].length / S.cap, 0.6); requestRender();
-    setTimeout(() => { if (replay === r) startPour(i, j); }, 420);
-  }, 260);
+    setTimeout(() => { if (replay === r) startPour(i, j); }, 650);
+  }, 450);
 }
 function endReplay() {
   if (!replay) return;
@@ -1085,7 +1094,6 @@ board.addEventListener('pointerdown', e => {
   } else if (selected === k) {
     selected = -1; Sound.tap(fillOf(k), 0.55);
   } else if (pourAmount(selected, k)) {
-    Sound.tap(fillOf(k), 0.6);
     vibrate(12, true);
     startPour(selected, k);
   } else {

@@ -30,6 +30,7 @@
 - [x] iOS haptic tick queued to touchend (iOS only allows it there)
 - [x] Par verified against brute-force BFS: 60/60 puzzles match
 - [x] "Show par solution" on the win screen when over par: replays the optimal pours (stats/progress untouched)
+- [x] Calmer pacing (~2x slower pours, gentler lift, slower thinner stream); tap sound only on pick-up; duller glass tap; trickling grain sound that eases in/out
 
 ## To do
 - [ ] Turn on GitHub Pages (Settings → Pages → main / root)
