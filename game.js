@@ -85,7 +85,8 @@ function diffName(d) {
 // ---------------------------------------------------------------- generator
 function generate(level, score, seed) {
   const p = paramsFor(score);
-  const rnd = mulberry32(seed != null ? seed : level * 7919 + p.d * 104729 + 17);
+  const used = seed != null ? seed : level * 7919 + p.d * 104729 + 17;
+  const rnd = mulberry32(used);
   const candidates = [];
   for (let attempt = 0; attempt < 40 && candidates.length < 7; attempt++) {
     const units = [];
@@ -109,7 +110,7 @@ function generate(level, score, seed) {
   }
   candidates.sort((a, b) => a.metric - b.metric);
   const pick = candidates[Math.round(p.hardness * (candidates.length - 1))];
-  return { jars: pick.jars, cap: p.cap, d: p.d };
+  return { jars: pick.jars, cap: p.cap, d: p.d, seed: used };
 }
 
 // ---------------------------------------------------------------- game state
@@ -117,7 +118,7 @@ let S = null; // { level, d, cap, jars, history, moves, extraUsed, hints, undos 
 
 function newRound() {
   const g = generate(save.level, save.rating);
-  S = { level: save.level, d: g.d, cap: g.cap, shape: shapeFor(save.level), jars: g.jars, initial: JSON.stringify(g.jars),
+  S = { level: save.level, seed: g.seed, d: g.d, cap: g.cap, shape: shapeFor(save.level), jars: g.jars, initial: JSON.stringify(g.jars),
         history: [], log: [], moves: 0, extraUsed: false, hints: 0, undos: 0, par: null, parExact: false, elapsed: 0 };
   tStart = performance.now();
   saveCurrent();
@@ -1321,10 +1322,28 @@ $('nextBtn').onclick = () => {
 };
 $('menuBtn').onclick = () => {
   Sound.init();
-  refreshDailyBtn(); refreshLimitUi(); $('volRange').value = save.volume ?? 80; $('sfxChk').checked = save.sfx; $('celebChk').checked = save.celebrate; $('symChk').checked = save.symbols; $('vibeChk').checked = save.vibe;
+  $('issueLink').href = issueLink(); refreshDailyBtn(); refreshLimitUi(); $('volRange').value = save.volume ?? 80; $('sfxChk').checked = save.sfx; $('celebChk').checked = save.celebrate; $('symChk').checked = save.symbols; $('vibeChk').checked = save.vibe;
   $('stats').innerHTML = `<div><b>${save.solved}</b>solved</div><div><b>${save.perfect || 0}</b>perfect</div><div><b>${save.level}</b>level</div><div><b>${Math.floor(save.rating)}</b>difficulty</div>`;
   $('menuOverlay').hidden = false;
 };
+// "Report a problem" opens a new GitHub issue with the current game's seed filled in,
+// so the exact puzzle can be regenerated.
+const ISSUE_URL = 'https://github.com/glombek/sand-sort/issues/new';
+function issueLink() {
+  const seed = S.seed != null ? S.seed : (S.daily ? daySeed(S.daily) : S.level * 7919 + S.d * 104729 + 17);
+  const game = S.daily ? `Daily challenge ${S.daily}` : `Level ${S.level}`;
+  const body = [
+    '**What happened?**', '', '', '**What did you expect?**', '', '',
+    '---', '**Game details**',
+    `- Game: ${game}`,
+    `- Seed: \`${seed}\``,
+    `- Difficulty: ${S.d} (rating ${save.rating}), ${S.jars.length} jars of ${S.cap}${S.extraUsed ? ', extra jar used' : ''}`,
+    `- Pours so far: ${S.moves}${S.won ? ' (solved)' : ''}`,
+    `- Starting layout: \`${S.initial}\``,
+    `- Device: ${navigator.userAgent}`,
+  ].join('\n');
+  return `${ISSUE_URL}?title=${encodeURIComponent(game + ': ')}&body=${encodeURIComponent(body)}`;
+}
 $('closeMenuBtn').onclick = () => { $('menuOverlay').hidden = true; updateLock(); };
 $('sfxChk').onchange = e => { save.sfx = e.target.checked; persist(); };
 $('volRange').oninput = e => { save.volume = +e.target.value; Sound.setVolume(); };
@@ -1481,7 +1500,7 @@ function startDaily() {
   else {
     const seed = daySeed(key);
     const g = generate(0, DAILY_D[keyDate(key).getDay()], seed);
-    S = { daily: key, level: 'daily-' + key, d: g.d, cap: g.cap, shape: SHAPE_NAMES[seed % SHAPE_NAMES.length], jars: g.jars,
+    S = { daily: key, level: 'daily-' + key, seed: g.seed, d: g.d, cap: g.cap, shape: SHAPE_NAMES[seed % SHAPE_NAMES.length], jars: g.jars,
           initial: JSON.stringify(g.jars), history: [], log: [], moves: 0, extraUsed: false, hints: 0, undos: 0, par: null, parExact: false, elapsed: 0 };
     tStart = performance.now(); saveCurrent(); requestPar();
   }

@@ -42,6 +42,7 @@
 - [x] Palette re-chosen by measurement: worst pair under any colour-vision type 6.1 → 15.6 CIEDE2000 (calm chroma cap, ordered for early levels); glass tap -3.5 dB
 - [x] Play limit: N rounds or N minutes per hour/day; editable until reached, then locked until the next hour/midnight; a round in progress always finishes
 - [x] Daily challenge: seeded by the date (same puzzle for everyone, weekday difficulty), offered on load until done or skipped, playable from the menu, streaks, stats-only share card
+- [x] "Report a problem or suggest an idea" link in the menu opens a GitHub issue pre-filled with the game, seed, difficulty, starting layout and device
 
 ## To do
 - [ ] Turn on GitHub Pages (Settings → Pages → main / root)

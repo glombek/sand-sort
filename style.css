@@ -149,3 +149,5 @@ body.replaying header .icon-btn { pointer-events: none; opacity: .4; }
 .burst.sun { animation: spin 12s linear infinite; }
 #dailyMenuBtn { margin-bottom: 8px; }
 button.secondary:disabled { opacity: .55; }
+.issue { margin: 4px 0 2px; font-size: 13px; }
+.issue a { color: #c0601f; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
