@@ -1,6 +1,6 @@
 // Network-first service worker: always fetch the latest files when online,
 // fall back to the cache when offline.
-const CACHE = 'sandsort-v22';
+const CACHE = 'sandsort-v23';
 const ASSETS = [
   './', 'index.html', 'style.css', 'game.js', 'solver.js', 'par-worker.js', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'

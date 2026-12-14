@@ -43,6 +43,7 @@
 - [x] Play limit: N rounds or N minutes per hour/day; editable until reached, then locked until the next hour/midnight; a round in progress always finishes
 - [x] Daily challenge: seeded by the date (same puzzle for everyone, weekday difficulty), offered on load until done or skipped, playable from the menu, streaks, stats-only share card
 - [x] "Report a problem or suggest an idea" link in the menu opens a GitHub issue pre-filled with the game, seed, difficulty, starting layout and device
+- [x] Friend challenges: level shares carry level, difficulty, seed and the sharer's pours/time in the link; opening it offers "Accept challenge" or "Continue/Start my levels", and the win screen compares scores
 
 ## To do
 - [ ] Turn on GitHub Pages (Settings → Pages → main / root)
