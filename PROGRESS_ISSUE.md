@@ -33,6 +33,7 @@
 - [x] Calmer pacing (~2x slower pours, gentler lift, slower thinner stream); tap sound only on pick-up; duller glass tap; trickling grain sound that eases in/out
 - [x] Near-inaudible sound mix; cork sound for a filled bottle; soft swelling chord on win; separate Sound effects / Celebration sounds settings; haptics only on empty/invalid taps
 - [x] "Compare with par": replays the par route closest to the player's pours (matching pours fast in teal, pause with You/Par labels where par differs, then par's finish); volume raised ~2x
+- [x] Louder effects only (empty knock and cork ~4x, glass tap ~3x, sand ~2x); celebration level unchanged
 
 ## To do
 - [ ] Turn on GitHub Pages (Settings → Pages → main / root)

@@ -288,13 +288,13 @@ const Sound = (() => {
     bp.frequency.setValueAtTime(3200 - fillFrom * 600, t);
     bp.frequency.linearRampToValueAtTime(2900 - fillTo * 700, t + dur);
     const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 4200;
-    const gg = ctx.createGain(); swell(gg.gain, t, dur, 0.09);
+    const gg = ctx.createGain(); swell(gg.gain, t, dur, 0.18);
     gs.connect(bp); bp.connect(lp); lp.connect(gg); out(gg, 1, 0.35);
     gs.start(t, Math.random()); gs.stop(stop);
     // faint airy hiss underneath
     const hs = ctx.createBufferSource(); hs.buffer = pinkBuf; hs.loop = true;
     const hp = ctx.createBiquadFilter(); hp.type = 'bandpass'; hp.frequency.value = 2400; hp.Q.value = 0.4;
-    const hg = ctx.createGain(); swell(hg.gain, t, dur, 0.006);
+    const hg = ctx.createGain(); swell(hg.gain, t, dur, 0.012);
     hs.connect(hp); hp.connect(hg); out(hg, 1, 0.3);
     hs.start(t, Math.random() * 2); hs.stop(stop);
   }
@@ -333,17 +333,17 @@ const Sound = (() => {
   function tap(fill = 0.5, vol = 1) {
     if (!on()) return;
     const f0 = (980 + (1 - fill) * 260) * (0.98 + Math.random() * 0.04);
-    contact(0.05 * vol, 1100);
-    softPartial(f0, 0.32, 0.022 * vol, 1800, 0.45);
-    softPartial(f0 * 2.7, 0.12, 0.004 * vol, 1800, 0.3);
+    contact(0.15 * vol, 1100);
+    softPartial(f0, 0.32, 0.066 * vol, 1800, 0.45);
+    softPartial(f0 * 2.7, 0.12, 0.012 * vol, 1800, 0.3);
   }
   // Dull, hollow knock: an empty bottle (or one that won't take the sand).
   function knock() {
     if (!on()) return;
     const f0 = 420 * (0.97 + Math.random() * 0.06);
-    contact(0.07, 700);
-    softPartial(f0, 0.16, 0.026, 900, 0.2);
-    softPartial(f0 * 2.2, 0.07, 0.006, 900, 0.15);
+    contact(0.28, 700);
+    softPartial(f0, 0.16, 0.1, 900, 0.2);
+    softPartial(f0 * 2.2, 0.07, 0.024, 900, 0.15);
   }
   // A cork pushed into the neck: a soft, damped "thup" with a hint of wood.
   function cork(delay = 0) {
@@ -352,13 +352,13 @@ const Sound = (() => {
     const o = ctx.createOscillator(); o.type = 'sine';
     o.frequency.setValueAtTime(520, t); o.frequency.exponentialRampToValueAtTime(190, t + 0.07);
     const og = ctx.createGain();
-    og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(0.09, t + 0.008);
+    og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(0.36, t + 0.008);
     og.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
     o.connect(og); og.connect(master); o.start(t); o.stop(t + 0.15);
     const n = ctx.createBufferSource(); n.buffer = pinkBuf;
     const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 1.2;
     const ng = ctx.createGain();
-    ng.gain.setValueAtTime(0.0001, t); ng.gain.exponentialRampToValueAtTime(0.12, t + 0.005);
+    ng.gain.setValueAtTime(0.0001, t); ng.gain.exponentialRampToValueAtTime(0.45, t + 0.005);
     ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
     n.connect(f); f.connect(ng); ng.connect(master); n.start(t, Math.random() * 2); n.stop(t + 0.08);
   }
