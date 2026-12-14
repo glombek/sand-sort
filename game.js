@@ -225,7 +225,7 @@ const Sound = (() => {
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -10; comp.ratio.value = 2.5;
     comp.connect(ctx.destination);
-    master = ctx.createGain(); master.gain.value = 0.34; // quiet, but clearly there master.connect(comp);
+    master = ctx.createGain(); master.gain.value = 0.68; master.connect(comp);
     verb = ctx.createConvolver(); verb.buffer = irBuf;
     const wet = ctx.createGain(); wet.gain.value = 0.1;
     verb.connect(wet); wet.connect(comp);
@@ -243,7 +243,7 @@ const Sound = (() => {
   // iOS suspends or breaks the audio context while the app is in the background.
   // Throw it away; the next touch builds a fresh one.
   function reset() {
-    if (ctx) { try { ctx.close(); } catch (e) { /* ignore */ } }
+    if (ctx) { try { ctx.close().catch(() => {}); } catch (e) { /* ignore */ } }
     ctx = null;
   }
   const on = (kind = 'sfx') => {
@@ -337,30 +337,40 @@ const Sound = (() => {
     softPartial(f0, 0.32, 0.092 * vol, 1800, 0.45);
     softPartial(f0 * 2.7, 0.12, 0.017 * vol, 1800, 0.3);
   }
-  // Dull, hollow knock: an empty bottle (or one that won't take the sand).
+  // Dull, hollow knock: an empty bottle (or one that won't take the sand). Pitched
+  // high enough for a phone speaker to reproduce, but muffled so it stays dull.
   function knock() {
     if (!on()) return;
-    const f0 = 420 * (0.97 + Math.random() * 0.06);
-    contact(0.7, 700);
-    softPartial(f0, 0.16, 0.25, 900, 0.2);
-    softPartial(f0 * 2.2, 0.07, 0.06, 900, 0.15);
+    const f0 = 640 * (0.97 + Math.random() * 0.06);
+    contact(0.6, 1500);
+    softPartial(f0, 0.17, 0.26, 2000, 0.2);
+    softPartial(f0 * 2.25, 0.08, 0.1, 2000, 0.15);
   }
-  // A cork pushed into the neck: a soft, damped "thup" with a hint of wood.
+  // A cork pushed into the neck: a short squeak of cork on glass, then a soft pop
+  // as it seats (timed to the lid landing). Mid-range so a phone speaker plays it.
   function cork(delay = 0) {
     if (!on()) return;
     const t = ctx.currentTime + delay;
-    const o = ctx.createOscillator(); o.type = 'sine';
-    o.frequency.setValueAtTime(520, t); o.frequency.exponentialRampToValueAtTime(190, t + 0.07);
+    const sq = ctx.createOscillator(); sq.type = 'sawtooth';
+    sq.frequency.setValueAtTime(800, t); sq.frequency.linearRampToValueAtTime(1150, t + 0.12);
+    const sbp = ctx.createBiquadFilter(); sbp.type = 'bandpass'; sbp.frequency.value = 1700; sbp.Q.value = 4;
+    const sg = ctx.createGain();
+    sg.gain.setValueAtTime(0.0001, t); sg.gain.exponentialRampToValueAtTime(0.16, t + 0.03);
+    sg.gain.exponentialRampToValueAtTime(0.0001, t + 0.13);
+    sq.connect(sbp); sbp.connect(sg); sg.connect(master); sq.start(t); sq.stop(t + 0.15);
+    const tp = t + 0.13;
+    const o = ctx.createOscillator();
+    o.frequency.setValueAtTime(1250, tp); o.frequency.exponentialRampToValueAtTime(520, tp + 0.06);
     const og = ctx.createGain();
-    og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(0.9, t + 0.008);
-    og.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
-    o.connect(og); og.connect(master); o.start(t); o.stop(t + 0.15);
+    og.gain.setValueAtTime(0.0001, tp); og.gain.exponentialRampToValueAtTime(0.45, tp + 0.004);
+    og.gain.exponentialRampToValueAtTime(0.0001, tp + 0.09);
+    o.connect(og); out(og, 1, 0.3); o.start(tp); o.stop(tp + 0.12);
     const n = ctx.createBufferSource(); n.buffer = pinkBuf;
-    const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 1.2;
+    const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1400; f.Q.value = 1;
     const ng = ctx.createGain();
-    ng.gain.setValueAtTime(0.0001, t); ng.gain.exponentialRampToValueAtTime(1.1, t + 0.005);
-    ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
-    n.connect(f); f.connect(ng); ng.connect(master); n.start(t, Math.random() * 2); n.stop(t + 0.08);
+    ng.gain.setValueAtTime(0.0001, tp); ng.gain.exponentialRampToValueAtTime(0.8, tp + 0.004);
+    ng.gain.exponentialRampToValueAtTime(0.0001, tp + 0.045);
+    n.connect(f); f.connect(ng); ng.connect(master); n.start(tp, Math.random() * 2); n.stop(tp + 0.06);
   }
   // Level complete: a quiet, slowly swelling chord (no bright arpeggio).
   function win() {
@@ -371,12 +381,24 @@ const Sound = (() => {
       const o = ctx.createOscillator(); o.frequency.value = f;
       const g = ctx.createGain();
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.05, t + 0.35);
+      g.gain.exponentialRampToValueAtTime(0.03, t + 0.35);
       g.gain.exponentialRampToValueAtTime(0.0001, t + 3.2);
       o.connect(g); out(g, 1, 0.6); o.start(t); o.stop(t + 3.3);
     });
   }
-  return { init, reset, pour, tap, knock, cork, win };
+  // Per-sound loudness, set by measuring rendered peaks: taps/knock/cork peak around
+  // -12..-14 dBFS, sand around -16, and the chime ~8 dB below the knock (it sustains, so it sounds louder than its peak).
+  const LEVEL = { tap: 7.8, knock: 3.6, cork: 0.85, pour: 3.2, win: 2.1 };
+  // Route everything a sound creates through its own gain stage.
+  function bus(level, fn) {
+    const m = master, v = verb;
+    const gm = ctx.createGain(); gm.gain.value = level; gm.connect(m);
+    const gv = ctx.createGain(); gv.gain.value = level; gv.connect(v);
+    master = gm; verb = gv;
+    try { fn(); } finally { master = m; verb = v; }
+  }
+  const wrap = (name, fn) => (...a) => { if (ctx) bus(LEVEL[name], () => fn(...a)); };
+  return { init, reset, LEVEL, pour: wrap('pour', pour), tap: wrap('tap', tap), knock: wrap('knock', knock), cork: wrap('cork', cork), win: wrap('win', win) };
 })();
 // Haptics. Android: Vibration API.
 // iOS has no Vibration API. iOS plays its own haptic when the user toggles a switch
@@ -944,7 +966,7 @@ function commitPour(now) {
   const { i, j, amt } = anim;
   if (replay) {
     for (let n = 0; n < amt; n++) S.jars[j].push(S.jars[i].pop());
-    if (isComplete(S.jars[j], S.cap)) { lids[j] = now; burst(j); Sound.cork(0.5); }
+    if (isComplete(S.jars[j], S.cap)) { lids[j] = now; burst(j); Sound.cork(0.38); }
     replay.idx++; updateReplayBar();
     return;
   }
@@ -955,7 +977,7 @@ function commitPour(now) {
   S.moves++;
   if (isComplete(S.jars[j], S.cap)) {
     lids[j] = now; burst(j);
-    Sound.cork(0.5); vibrate(15);
+    Sound.cork(0.38); vibrate(15);
   }
   saveCurrent();
   updateHud();

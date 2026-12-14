@@ -37,6 +37,7 @@
 - [x] Haptic tick with every glass tap sound (pick up, put down, tapping a finished bottle)
 - [x] iOS 26.5 blocked scripted switch haptics: board now covered by an invisible real switch the player's tap toggles (cancelled for silent taps) — needs on-device check
 - [x] Knock and cork ~2.5x louder, glass tap ~1.4x, gentler limiter
+- [x] Sound levels set by measurement (+~10 dB effects): taps/knock/cork peak -11..-15 dBFS, sand -17, chime ~8 dB below the knock; cork rebuilt as squeak + pop and knock raised in pitch so phone speakers play them
 
 ## To do
 - [ ] Turn on GitHub Pages (Settings → Pages → main / root)
