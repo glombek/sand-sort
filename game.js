@@ -1173,10 +1173,10 @@ board.addEventListener('pointerdown', e => {
   if (k < 0) { if (selected >= 0) Sound.tap(fillOf(selected), 0.5); selected = -1; requestRender(); return; }
   if (selected < 0) {
     if (!S.jars[k].length) { shakes[k] = performance.now(); Sound.knock(); vibrate(10, true); requestRender(); return; }
-    if (isComplete(S.jars[k], S.cap)) { Sound.tap(1, 0.7); shakes[k] = performance.now(); requestRender(); return; }
-    selected = k; Sound.tap(fillOf(k));
+    if (isComplete(S.jars[k], S.cap)) { Sound.tap(1, 0.7); vibrate(8, true); shakes[k] = performance.now(); requestRender(); return; }
+    selected = k; Sound.tap(fillOf(k)); vibrate(8, true);
   } else if (selected === k) {
-    selected = -1; Sound.tap(fillOf(k), 0.55);
+    selected = -1; Sound.tap(fillOf(k), 0.55); vibrate(6, true);
   } else if (pourAmount(selected, k)) {
     startPour(selected, k);
   } else {
