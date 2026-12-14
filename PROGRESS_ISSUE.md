@@ -25,6 +25,11 @@
 - [x] iOS fixes: audio unlock on touchend/click + audioSession "playback" (plays with silent switch on), haptics via iOS 18 switch-toggle, background fills home-indicator area
 - [x] Service worker is network-first with auto-reload, so updates appear on next launch
 
+- [x] Gentler audio: soft glass tap pitched by fill, dull knock for empty bottles, much softer pour, quieter chimes
+- [x] Audio rebuilt after the app is backgrounded (iOS breaks the old context)
+- [x] iOS haptic tick queued to touchend (iOS only allows it there)
+- [x] Par verified against brute-force BFS: 60/60 puzzles match
+
 ## To do
 - [ ] Turn on GitHub Pages (Settings → Pages → main / root)
 - [ ] Re-test on iPhone after update: sound, haptics, bottom strip

@@ -181,42 +181,22 @@ function hasMoves() {
 
 // ---------------------------------------------------------------- audio
 const Sound = (() => {
-  let ctx = null, grainBuf = null, pinkBuf = null, master = null, verb = null;
-  function unlock() {
-    // Play a silent buffer inside the user gesture: required by iOS to start audio.
-    try { const b = ctx.createBufferSource(); b.buffer = ctx.createBuffer(1, 1, 22050); b.connect(ctx.destination); b.start(0); } catch (e) { /* ignore */ }
-    if (ctx.state !== 'running') ctx.resume().catch(() => {});
-  }
-  function init() {
-    // iOS 17+: play even when the ring/silent switch is on silent.
-    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* ignore */ }
-    if (ctx) { if (ctx.state !== 'running') unlock(); return; }
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return;
-    ctx = new AC();
-    unlock();
-    const sr = ctx.sampleRate;
-    const comp = ctx.createDynamicsCompressor();
-    comp.connect(ctx.destination);
-    master = ctx.createGain(); master.gain.value = 0.8; master.connect(comp);
-    // Small soft room reverb, generated (no files).
-    verb = ctx.createConvolver();
-    const irLen = Math.floor(sr * 1.4);
-    const ir = ctx.createBuffer(2, irLen, sr);
+  let ctx = null, master = null, verb = null;
+  // Buffers are made once and reused if the audio context has to be rebuilt.
+  let pinkBuf = null, grainBuf = null, irBuf = null;
+  function makeBuffers(sr) {
+    if (pinkBuf && pinkBuf.sampleRate === sr) return;
+    const mk = (ch, len) => new AudioBuffer({ numberOfChannels: ch, length: len, sampleRate: sr });
+    irBuf = mk(2, Math.floor(sr * 1.6));
     for (let ch = 0; ch < 2; ch++) {
-      const d = ir.getChannelData(ch);
-      for (let i = 0; i < irLen; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / irLen, 3.2) * 0.5;
+      const d = irBuf.getChannelData(ch);
+      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3.5) * 0.4;
     }
-    verb.buffer = ir;
-    const wet = ctx.createGain(); wet.gain.value = 0.32;
-    verb.connect(wet); wet.connect(comp);
-    // Pink noise: the smooth "shhh" body of flowing sand.
-    const plen = sr * 3;
-    pinkBuf = ctx.createBuffer(2, plen, sr);
+    pinkBuf = mk(2, sr * 3);
     for (let ch = 0; ch < 2; ch++) {
       const d = pinkBuf.getChannelData(ch);
       let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
-      for (let i = 0; i < plen; i++) {
+      for (let i = 0; i < d.length; i++) {
         const w = Math.random() * 2 - 1;
         b0 = 0.99886 * b0 + w * 0.0555179; b1 = 0.99332 * b1 + w * 0.0750759;
         b2 = 0.969 * b2 + w * 0.153852; b3 = 0.8665 * b3 + w * 0.3104856;
@@ -224,18 +204,45 @@ const Sound = (() => {
         d[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.11; b6 = w * 0.115926;
       }
     }
-    // Granular layer: thousands of tiny soft ticks = individual grains.
-    const len = sr * 2;
-    grainBuf = ctx.createBuffer(2, len, sr);
+    grainBuf = mk(2, sr * 2);
     for (let ch = 0; ch < 2; ch++) {
       const d = grainBuf.getChannelData(ch);
-      for (let g = 0; g < 7000; g++) {
-        const pos = Math.floor(Math.random() * len);
-        const amp = Math.pow(Math.random(), 2.5) * 0.7;
-        const decay = 15 + Math.random() * 60;
-        for (let s = 0; s < decay * 5 && pos + s < len; s++) d[pos + s] += amp * Math.exp(-s / decay) * (Math.random() * 2 - 1);
+      for (let g = 0; g < 5000; g++) {
+        const pos = Math.floor(Math.random() * d.length);
+        const amp = Math.pow(Math.random(), 3) * 0.5;
+        const decay = 20 + Math.random() * 70;
+        for (let i = 0; i < decay * 5 && pos + i < d.length; i++) d[pos + i] += amp * Math.exp(-i / decay) * (Math.random() * 2 - 1);
       }
     }
+  }
+  function build() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    ctx = new AC();
+    makeBuffers(ctx.sampleRate);
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -24; comp.ratio.value = 3;
+    comp.connect(ctx.destination);
+    master = ctx.createGain(); master.gain.value = 0.5; master.connect(comp);
+    verb = ctx.createConvolver(); verb.buffer = irBuf;
+    const wet = ctx.createGain(); wet.gain.value = 0.28;
+    verb.connect(wet); wet.connect(comp);
+  }
+  function unlock() {
+    // A silent buffer played inside a user gesture starts audio on iOS.
+    try { const b = ctx.createBufferSource(); b.buffer = ctx.createBuffer(1, 1, ctx.sampleRate); b.connect(ctx.destination); b.start(0); } catch (e) { /* ignore */ }
+    if (ctx.state !== 'running') ctx.resume().catch(() => {});
+  }
+  function init() {
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* ignore */ }
+    if (!ctx || ctx.state === 'closed') build();
+    if (ctx) unlock();
+  }
+  // iOS suspends or breaks the audio context while the app is in the background.
+  // Throw it away; the next touch builds a fresh one.
+  function reset() {
+    if (ctx) { try { ctx.close(); } catch (e) { /* ignore */ } }
+    ctx = null;
   }
   const on = () => {
     if (!save.sound || !ctx) return false;
@@ -246,7 +253,7 @@ const Sound = (() => {
     const d = ctx.createGain(); d.gain.value = dry; node.connect(d); d.connect(master);
     const w = ctx.createGain(); w.gain.value = wet; node.connect(w); w.connect(verb);
   }
-  function env(g, t, end, peak, attack = 0.14, release = 0.35) {
+  function env(g, t, end, peak, attack, release) {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(peak, t + attack);
     g.gain.setValueAtTime(peak, Math.max(t + attack, end - 0.05));
@@ -257,98 +264,104 @@ const Sound = (() => {
     const g = ctx.createGain(); g.gain.value = depth;
     o.connect(g); g.connect(param); o.start(t); o.stop(stop);
   }
-  // Flowing sand: a pink-noise stream with a gentle flutter, soft grains on top,
-  // and a low "landing" bed whose pitch rises as the jar fills.
+  // Gentle flowing sand: soft filtered pink noise with a slow, subtle flutter,
+  // a whisper of grains and a quiet low bed that rises as the bottle fills.
   function pour(duration, fillFrom, fillTo) {
     if (!on()) return;
-    const t = ctx.currentTime + 0.01, end = t + duration, stop = end + 0.5;
-    // stream
+    const t = ctx.currentTime + 0.01, end = t + duration, stop = end + 0.8;
     const ns = ctx.createBufferSource(); ns.buffer = pinkBuf; ns.loop = true;
-    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.6;
-    bp.frequency.setValueAtTime(900 + fillFrom * 900, t);
-    bp.frequency.linearRampToValueAtTime(1100 + fillTo * 1300, end);
-    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5200;
-    const sg = ctx.createGain();
-    env(sg, t, end, 0.55);
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.5;
+    bp.frequency.setValueAtTime(650 + fillFrom * 350, t);
+    bp.frequency.linearRampToValueAtTime(750 + fillTo * 550, end);
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2400;
     const flutter = ctx.createGain(); flutter.gain.value = 1;
-    lfo(6.5 + Math.random() * 2, 0.12, flutter.gain, t, stop);
-    lfo(13 + Math.random() * 3, 0.07, flutter.gain, t, stop);
-    ns.connect(bp); bp.connect(lp); lp.connect(flutter); flutter.connect(sg); out(sg, 1, 0.6);
+    lfo(4 + Math.random(), 0.07, flutter.gain, t, stop);
+    lfo(9 + Math.random() * 2, 0.04, flutter.gain, t, stop);
+    const sg = ctx.createGain(); env(sg, t, end, 0.16, 0.28, 0.6);
+    ns.connect(bp); bp.connect(lp); lp.connect(flutter); flutter.connect(sg); out(sg, 1, 0.5);
     ns.start(t, Math.random() * 2); ns.stop(stop);
-    // grains
+
     const gs = ctx.createBufferSource(); gs.buffer = grainBuf; gs.loop = true;
-    gs.playbackRate.value = 0.85 + Math.random() * 0.2;
-    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 2200;
-    const gg = ctx.createGain(); env(gg, t, end, 0.22, 0.1, 0.25);
-    gs.connect(hp); hp.connect(gg); out(gg, 1, 0.4);
+    gs.playbackRate.value = 0.7 + Math.random() * 0.15;
+    const gbp = ctx.createBiquadFilter(); gbp.type = 'bandpass'; gbp.frequency.value = 2600; gbp.Q.value = 0.6;
+    const gg = ctx.createGain(); env(gg, t, end, 0.035, 0.25, 0.4);
+    gs.connect(gbp); gbp.connect(gg); out(gg, 1, 0.5);
     gs.start(t, Math.random()); gs.stop(stop);
-    // landing bed
+
     const ls = ctx.createBufferSource(); ls.buffer = pinkBuf; ls.loop = true;
-    const llp = ctx.createBiquadFilter(); llp.type = 'lowpass'; llp.Q.value = 2;
-    llp.frequency.setValueAtTime(220 + fillFrom * 250, t);
-    llp.frequency.linearRampToValueAtTime(260 + fillTo * 420, end);
-    const lg = ctx.createGain(); env(lg, t + 0.06, end, 0.5, 0.2, 0.4);
+    const llp = ctx.createBiquadFilter(); llp.type = 'lowpass'; llp.Q.value = 0.7;
+    llp.frequency.setValueAtTime(180 + fillFrom * 150, t);
+    llp.frequency.linearRampToValueAtTime(200 + fillTo * 250, end);
+    const lg = ctx.createGain(); env(lg, t + 0.1, end, 0.12, 0.3, 0.6);
     ls.connect(llp); llp.connect(lg); out(lg, 1, 0.2);
     ls.start(t, Math.random() * 2); ls.stop(stop);
   }
-  function tone(freq, when, dur, vol, type = 'sine', wet = 0.8) {
+  // One struck partial with its own decay.
+  function partial(freq, when, decay, vol, wet = 0.6) {
     const t = ctx.currentTime + when;
-    const o = ctx.createOscillator(); o.type = type; o.frequency.value = freq;
+    const o = ctx.createOscillator(); o.frequency.value = freq;
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g); out(g, 1, wet); o.start(t); o.stop(t + dur + 0.05);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + decay);
+    o.connect(g); out(g, 1, wet); o.start(t); o.stop(t + decay + 0.05);
   }
-  function tink(pitch = 1) {
-    if (!on()) return;
-    tone(1760 * pitch, 0, 0.25, 0.05); tone(2640 * pitch, 0, 0.16, 0.025); tone(4400 * pitch, 0, 0.08, 0.012);
-  }
-  function thud() {
-    if (!on()) return;
+  // A tiny soft "tick" of contact.
+  function contact(vol, cutoff) {
     const t = ctx.currentTime;
-    const o = ctx.createOscillator(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(55, t + 0.14);
-    const g = ctx.createGain(); g.gain.setValueAtTime(0.14, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
-    o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.2);
+    const n = ctx.createBufferSource(); n.buffer = pinkBuf;
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = cutoff;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.025);
+    n.connect(f); f.connect(g); g.connect(master);
+    n.start(t, Math.random() * 2); n.stop(t + 0.04);
   }
-  function complete() {
+  // Gentle glass tap. Fuller bottles ring a little lower and shorter.
+  function tap(fill = 0.5, vol = 1) {
     if (!on()) return;
-    [783.99, 987.77, 1174.66, 1567.98].forEach((f, i) => { tone(f, i * 0.085, 1.4, 0.06); tone(f * 2, i * 0.085, 0.6, 0.012); });
+    const f0 = (1500 + (1 - fill) * 700) * (0.98 + Math.random() * 0.04);
+    const len = 0.45 - fill * 0.2;
+    contact(0.05 * vol, 3000);
+    partial(f0, 0, len, 0.03 * vol);
+    partial(f0 * 2.74, 0, len * 0.45, 0.009 * vol);
+    partial(f0 * 5.1, 0, len * 0.2, 0.003 * vol);
   }
-  function win() {
+  // Dull knock: an empty bottle (or one that can't be poured into).
+  function knock() {
     if (!on()) return;
-    [392, 493.88, 587.33, 783.99, 987.77, 1174.66, 1567.98].forEach((f, i) => {
-      tone(f, i * 0.11, 1.8, 0.055); tone(f * 1.5, i * 0.11 + 0.03, 1.0, 0.018, 'triangle');
-    });
+    const f0 = 480 * (0.97 + Math.random() * 0.06);
+    contact(0.09, 900);
+    partial(f0, 0, 0.12, 0.035, 0.25);
+    partial(f0 * 2.3, 0, 0.06, 0.01, 0.2);
   }
-  function buzz() {
-    if (!on()) return;
-    tone(196, 0, 0.14, 0.05, 'triangle', 0.2); tone(174.6, 0.07, 0.16, 0.045, 'triangle', 0.2);
+  function chimeSeq(freqs, step, vol, len) {
+    freqs.forEach((f, i) => { partial(f, i * step, len, vol); partial(f * 2.0, i * step, len * 0.4, vol * 0.2); });
   }
-  return { init, pour, tink, thud, complete, win, buzz };
+  function complete() { if (on()) chimeSeq([783.99, 987.77, 1174.66], 0.11, 0.018, 1.6); }
+  function win() { if (on()) chimeSeq([523.25, 659.25, 783.99, 987.77, 1046.5, 1318.5], 0.14, 0.016, 2.2); }
+  return { init, reset, pour, tap, knock, complete, win };
 })();
-// Android: Vibration API. iOS has no Vibration API, but Safari 18+ plays a haptic
-// tick when a switch control is toggled, so we toggle a hidden one.
-let hapticLabel = null;
+// Haptics. Android: Vibration API. iOS has no Vibration API, but Safari 18+ plays
+// a haptic tick when a switch control is toggled. iOS only allows that during a
+// touchend/click, so taps queue a tick that fires when the finger lifts.
+let tickPending = false;
 function iosTick() {
-  if (!hapticLabel) {
-    hapticLabel = document.createElement('label');
-    hapticLabel.setAttribute('aria-hidden', 'true');
-    hapticLabel.style.cssText = 'position:fixed;left:-100px;top:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none';
-    const input = document.createElement('input');
-    input.type = 'checkbox'; input.setAttribute('switch', ''); input.tabIndex = -1;
-    hapticLabel.appendChild(input);
-    document.body.appendChild(hapticLabel);
-  }
-  hapticLabel.click();
+  const label = document.createElement('label');
+  label.ariaHidden = 'true'; label.style.display = 'none';
+  const input = document.createElement('input');
+  input.type = 'checkbox'; input.setAttribute('switch', '');
+  label.appendChild(input);
+  document.head.appendChild(label);
+  label.click();
+  document.head.removeChild(label);
 }
-function vibrate(p) {
+function vibrate(p, fromTap = false) {
   if (!save.vibe) return;
-  try {
-    if (navigator.vibrate) { navigator.vibrate(p); return; }
-    iosTick();
-  } catch (e) { /* ignore */ }
+  if (navigator.vibrate) { try { navigator.vibrate(p); } catch (e) { /* ignore */ } return; }
+  if (fromTap) tickPending = true;
 }
+function flushTick() { if (tickPending) { tickPending = false; try { iosTick(); } catch (e) { /* ignore */ } } }
+['touchend', 'click'].forEach(ev => window.addEventListener(ev, flushTick, { capture: true, passive: true }));
 
 // ---------------------------------------------------------------- graphics helpers
 const board = document.getElementById('board');
@@ -885,7 +898,6 @@ function startPour(i, j) {
 function startPourSound() {
   const from = S.jars[anim.j].length / S.cap;
   Sound.pour(anim.dur.pour / 1000, from, from + anim.amt / S.cap);
-  if (navigator.vibrate) vibrate(8);
 }
 function commitPour(now) {
   const { i, j, amt } = anim;
@@ -896,7 +908,7 @@ function commitPour(now) {
   if (isComplete(S.jars[j], S.cap)) {
     lids[j] = now; burst(j);
     Sound.complete(); vibrate([15, 40, 25]);
-  } else Sound.thud();
+  }
   saveCurrent();
   updateHud();
 }
@@ -1010,23 +1022,26 @@ function hitJar(px, py) {
   }
   return -1;
 }
+const fillOf = k => S.jars[k].length / S.cap;
 board.addEventListener('pointerdown', e => {
   Sound.init();
   if (busy || !S) return;
   const rect = board.getBoundingClientRect();
   const k = hitJar(e.clientX - rect.left, e.clientY - rect.top);
-  if (k < 0) { selected = -1; requestRender(); return; }
+  if (k < 0) { if (selected >= 0) Sound.tap(fillOf(selected), 0.5); selected = -1; requestRender(); return; }
   if (selected < 0) {
-    if (!S.jars[k].length || isComplete(S.jars[k], S.cap)) { shakes[k] = performance.now(); Sound.buzz(); requestRender(); return; }
-    selected = k; Sound.tink(1); vibrate(5);
+    if (!S.jars[k].length) { shakes[k] = performance.now(); Sound.knock(); vibrate(10, true); requestRender(); return; }
+    if (isComplete(S.jars[k], S.cap)) { Sound.tap(1, 0.7); shakes[k] = performance.now(); requestRender(); return; }
+    selected = k; Sound.tap(fillOf(k)); vibrate(6, true);
   } else if (selected === k) {
-    selected = -1; Sound.tink(0.85);
+    selected = -1; Sound.tap(fillOf(k), 0.55);
   } else if (pourAmount(selected, k)) {
-    vibrate(12);
+    Sound.tap(fillOf(k), 0.6);
+    vibrate(12, true);
     startPour(selected, k);
   } else {
-    shakes[k] = performance.now(); Sound.buzz(); vibrate([10, 30, 10]);
-    if (S.jars[k].length && !isComplete(S.jars[k], S.cap)) { selected = k; Sound.tink(1); }
+    shakes[k] = performance.now(); Sound.knock(); vibrate([10, 30, 10], true);
+    if (S.jars[k].length && !isComplete(S.jars[k], S.cap)) { selected = k; }
   }
   requestRender();
 });
@@ -1056,7 +1071,7 @@ $('undoBtn').onclick = () => {
   S.moves = Math.max(0, S.moves - 1); S.undos++;
   lids = S.jars.map(j => (isComplete(j, S.cap) ? -1 : 0));
   selected = -1; hint = null;
-  Sound.tink(0.7); saveCurrent(); updateHud(); requestRender();
+  Sound.tap(0.3, 0.6); saveCurrent(); updateHud(); requestRender();
 };
 $('restartBtn').onclick = () => {
   Sound.init();
@@ -1075,7 +1090,7 @@ $('hintBtn').onclick = () => {
   const [i, j] = sol.moves[0];
   S.hints++; saveCurrent();
   selected = i; hint = { i, j };
-  Sound.tink(1.2);
+  Sound.tap(0.2, 0.8);
   requestRender();
 };
 $('jarBtn').onclick = () => {
@@ -1086,9 +1101,9 @@ $('jarBtn').onclick = () => {
   S.history = S.history.map(h => { const a = JSON.parse(h); a.push([]); return JSON.stringify(a); });
   lifts.push(0); shakes.push(0); lids.push(0);
   layout(); saveCurrent(); updateHud(); requestRender();
-  Sound.tink(0.9);
+  Sound.knock();
 };
-$('shareBtn').onclick = () => { Sound.init(); Sound.tink(1.1); shareResult(); };
+$('shareBtn').onclick = () => { Sound.init(); Sound.tap(0.2, 0.7); shareResult(); };
 $('nextBtn').onclick = () => {
   Sound.init();
   $('winOverlay').hidden = true;
@@ -1134,8 +1149,10 @@ function boot() {
   resize(); updateHud();
 }
 ['touchend', 'click', 'keydown'].forEach(ev => window.addEventListener(ev, () => Sound.init(), { passive: true }));
+window.addEventListener('pageshow', e => { if (e.persisted) Sound.reset(); });
 window.addEventListener('resize', resize);
 document.addEventListener('visibilitychange', () => {
+  if (document.hidden) Sound.reset();
   if (!S || S.won) return;
   if (document.hidden) { S.elapsed = (S.elapsed || 0) + (performance.now() - tStart); save.current = S; persist(); }
   else tStart = performance.now();
