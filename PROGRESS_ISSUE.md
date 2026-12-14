@@ -31,6 +31,7 @@
 - [x] Par verified against brute-force BFS: 60/60 puzzles match
 - [x] "Show par solution" on the win screen when over par: replays the optimal pours (stats/progress untouched)
 - [x] Calmer pacing (~2x slower pours, gentler lift, slower thinner stream); tap sound only on pick-up; duller glass tap; trickling grain sound that eases in/out
+- [x] Near-inaudible sound mix; cork sound for a filled bottle; soft swelling chord on win; separate Sound effects / Celebration sounds settings; haptics only on empty/invalid taps
 
 ## To do
 - [ ] Turn on GitHub Pages (Settings → Pages → main / root)

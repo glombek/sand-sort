@@ -42,9 +42,11 @@ function shapeFor(level) {
 
 // ---------------------------------------------------------------- storage
 const STORE_KEY = 'sandsort.v1';
-const defaults = { level: 1, rating: 1, solved: 0, sound: true, vibe: true, symbols: false, current: null };
+const defaults = { level: 1, rating: 1, solved: 0, sfx: true, celebrate: true, vibe: true, symbols: false, current: null };
 let save = Object.assign({}, defaults);
 try { Object.assign(save, JSON.parse(localStorage.getItem(STORE_KEY) || '{}')); } catch (e) { /* ignore */ }
+// Older saves had one 'sound' switch: carry it over to both new switches.
+if ('sound' in save) { if (save.sound === false) { save.sfx = false; save.celebrate = false; } delete save.sound; }
 function persist() { try { localStorage.setItem(STORE_KEY, JSON.stringify(save)); } catch (e) { /* ignore */ } }
 
 // ---------------------------------------------------------------- rng
@@ -207,7 +209,7 @@ const Sound = (() => {
     grainBuf = mk(2, sr * 2);
     for (let ch = 0; ch < 2; ch++) {
       const d = grainBuf.getChannelData(ch);
-      for (let g = 0; g < 1700; g++) {
+      for (let g = 0; g < 1200; g++) {
         const pos = Math.floor(Math.random() * d.length);
         const amp = 0.15 + Math.pow(Math.random(), 2) * 0.5;
         const decay = 6 + Math.random() * 18;
@@ -223,9 +225,9 @@ const Sound = (() => {
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -24; comp.ratio.value = 3;
     comp.connect(ctx.destination);
-    master = ctx.createGain(); master.gain.value = 0.5; master.connect(comp);
+    master = ctx.createGain(); master.gain.value = 0.16; // everything sits just above silence master.connect(comp);
     verb = ctx.createConvolver(); verb.buffer = irBuf;
-    const wet = ctx.createGain(); wet.gain.value = 0.28;
+    const wet = ctx.createGain(); wet.gain.value = 0.05;
     verb.connect(wet); wet.connect(comp);
   }
   function unlock() {
@@ -244,8 +246,8 @@ const Sound = (() => {
     if (ctx) { try { ctx.close(); } catch (e) { /* ignore */ } }
     ctx = null;
   }
-  const on = () => {
-    if (!save.sound || !ctx) return false;
+  const on = (kind = 'sfx') => {
+    if (!ctx || !(kind === 'celebrate' ? save.celebrate : save.sfx)) return false;
     if (ctx.state !== 'running') ctx.resume().catch(() => {});
     return true;
   };
@@ -285,14 +287,14 @@ const Sound = (() => {
     const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.8;
     bp.frequency.setValueAtTime(3200 - fillFrom * 600, t);
     bp.frequency.linearRampToValueAtTime(2900 - fillTo * 700, t + dur);
-    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 6000;
-    const gg = ctx.createGain(); swell(gg.gain, t, dur, 0.22);
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 4200;
+    const gg = ctx.createGain(); swell(gg.gain, t, dur, 0.09);
     gs.connect(bp); bp.connect(lp); lp.connect(gg); out(gg, 1, 0.35);
     gs.start(t, Math.random()); gs.stop(stop);
     // faint airy hiss underneath
     const hs = ctx.createBufferSource(); hs.buffer = pinkBuf; hs.loop = true;
     const hp = ctx.createBiquadFilter(); hp.type = 'bandpass'; hp.frequency.value = 2400; hp.Q.value = 0.4;
-    const hg = ctx.createGain(); swell(hg.gain, t, dur, 0.022);
+    const hg = ctx.createGain(); swell(hg.gain, t, dur, 0.006);
     hs.connect(hp); hp.connect(hg); out(hg, 1, 0.3);
     hs.start(t, Math.random() * 2); hs.stop(stop);
   }
@@ -343,12 +345,38 @@ const Sound = (() => {
     softPartial(f0, 0.16, 0.026, 900, 0.2);
     softPartial(f0 * 2.2, 0.07, 0.006, 900, 0.15);
   }
-  function chimeSeq(freqs, step, vol, len) {
-    freqs.forEach((f, i) => { partial(f, i * step, len, vol); partial(f * 2.0, i * step, len * 0.4, vol * 0.2); });
+  // A cork pushed into the neck: a soft, damped "thup" with a hint of wood.
+  function cork(delay = 0) {
+    if (!on()) return;
+    const t = ctx.currentTime + delay;
+    const o = ctx.createOscillator(); o.type = 'sine';
+    o.frequency.setValueAtTime(520, t); o.frequency.exponentialRampToValueAtTime(190, t + 0.07);
+    const og = ctx.createGain();
+    og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(0.09, t + 0.008);
+    og.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
+    o.connect(og); og.connect(master); o.start(t); o.stop(t + 0.15);
+    const n = ctx.createBufferSource(); n.buffer = pinkBuf;
+    const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 1.2;
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(0.0001, t); ng.gain.exponentialRampToValueAtTime(0.12, t + 0.005);
+    ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+    n.connect(f); f.connect(ng); ng.connect(master); n.start(t, Math.random() * 2); n.stop(t + 0.08);
   }
-  function complete() { if (on()) chimeSeq([783.99, 987.77, 1174.66], 0.11, 0.018, 1.6); }
-  function win() { if (on()) chimeSeq([523.25, 659.25, 783.99, 987.77, 1046.5, 1318.5], 0.14, 0.016, 2.2); }
-  return { init, reset, pour, tap, knock, complete, win };
+  // Level complete: a quiet, slowly swelling chord (no bright arpeggio).
+  function win() {
+    if (!on('celebrate')) return;
+    const t0 = ctx.currentTime;
+    [261.63, 329.63, 392.0, 523.25].forEach((f, i) => {
+      const t = t0 + i * 0.22;
+      const o = ctx.createOscillator(); o.frequency.value = f;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.05, t + 0.35);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 3.2);
+      o.connect(g); out(g, 1, 0.6); o.start(t); o.stop(t + 3.3);
+    });
+  }
+  return { init, reset, pour, tap, knock, cork, win };
 })();
 // Haptics. Android: Vibration API. iOS has no Vibration API, but Safari 18+ plays
 // a haptic tick when a switch control is toggled. iOS only allows that during a
@@ -912,7 +940,7 @@ function commitPour(now) {
   const { i, j, amt } = anim;
   if (replay) {
     for (let n = 0; n < amt; n++) S.jars[j].push(S.jars[i].pop());
-    if (isComplete(S.jars[j], S.cap)) { lids[j] = now; burst(j); Sound.complete(); }
+    if (isComplete(S.jars[j], S.cap)) { lids[j] = now; burst(j); Sound.cork(0.5); }
     replay.idx++; updateReplayBar();
     return;
   }
@@ -922,7 +950,7 @@ function commitPour(now) {
   S.moves++;
   if (isComplete(S.jars[j], S.cap)) {
     lids[j] = now; burst(j);
-    Sound.complete(); vibrate([15, 40, 25]);
+    Sound.cork(0.5); vibrate(15);
   }
   saveCurrent();
   updateHud();
@@ -942,7 +970,7 @@ const PRAISE = ['Perfect pour!', 'Not a grain wasted!', 'Sand master!', 'Flawles
 function onWin() {
   S.elapsed = playTime(); S.won = true;
   const perfect = S.par != null && S.moves <= S.par;
-  Sound.win(); vibrate([20, 60, 20, 60, 40]);
+  Sound.win(); vibrate(20);
   for (let k = 0; k < S.jars.length; k++) if (S.jars[k].length) { burst(k); if (perfect) burst(k); }
   requestRender();
   let delta = 1;
@@ -1090,11 +1118,10 @@ board.addEventListener('pointerdown', e => {
   if (selected < 0) {
     if (!S.jars[k].length) { shakes[k] = performance.now(); Sound.knock(); vibrate(10, true); requestRender(); return; }
     if (isComplete(S.jars[k], S.cap)) { Sound.tap(1, 0.7); shakes[k] = performance.now(); requestRender(); return; }
-    selected = k; Sound.tap(fillOf(k)); vibrate(6, true);
+    selected = k; Sound.tap(fillOf(k));
   } else if (selected === k) {
     selected = -1; Sound.tap(fillOf(k), 0.55);
   } else if (pourAmount(selected, k)) {
-    vibrate(12, true);
     startPour(selected, k);
   } else {
     shakes[k] = performance.now(); Sound.knock(); vibrate([10, 30, 10], true);
@@ -1170,18 +1197,19 @@ $('nextBtn').onclick = () => {
 };
 $('menuBtn').onclick = () => {
   Sound.init();
-  $('soundChk').checked = save.sound; $('symChk').checked = save.symbols; $('vibeChk').checked = save.vibe;
+  $('sfxChk').checked = save.sfx; $('celebChk').checked = save.celebrate; $('symChk').checked = save.symbols; $('vibeChk').checked = save.vibe;
   $('stats').innerHTML = `<div><b>${save.solved}</b>solved</div><div><b>${save.perfect || 0}</b>perfect</div><div><b>${S.level}</b>level</div><div><b>${Math.floor(save.rating)}</b>difficulty</div>`;
   $('menuOverlay').hidden = false;
 };
 $('closeMenuBtn').onclick = () => { $('menuOverlay').hidden = true; };
-$('soundChk').onchange = e => { save.sound = e.target.checked; persist(); };
+$('sfxChk').onchange = e => { save.sfx = e.target.checked; persist(); };
+$('celebChk').onchange = e => { save.celebrate = e.target.checked; persist(); };
 $('symChk').onchange = e => { save.symbols = e.target.checked; persist(); requestRender(); };
 $('vibeChk').onchange = e => { save.vibe = e.target.checked; persist(); };
 $('resetBtn').onclick = () => {
   if (!confirm('Reset all progress? This cannot be undone.')) return;
-  const { sound, vibe, symbols } = save;
-  save = Object.assign({}, defaults, { sound, vibe, symbols });
+  const { sfx, celebrate, vibe, symbols } = save;
+  save = Object.assign({}, defaults, { sfx, celebrate, vibe, symbols });
   persist();
   $('menuOverlay').hidden = true;
   startRound();
