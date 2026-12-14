@@ -44,6 +44,8 @@
 - [x] Daily challenge: seeded by the date (same puzzle for everyone, weekday difficulty), offered on load until done or skipped, playable from the menu, streaks, stats-only share card
 - [x] "Report a problem or suggest an idea" link in the menu opens a GitHub issue pre-filled with the game, seed, difficulty, starting layout and device
 - [x] Friend challenges: level shares carry level, difficulty, seed and the sharer's pours/time in the link; opening it offers "Accept challenge" or "Continue/Start my levels", and the win screen compares scores
+- [x] Help penalties in shared/competitive scores: undo +1, hint +3, extra jar +5 (score = pours + penalty; par, friend links and share card use it)
+- [x] Share text keeps the link mid-sentence so iOS Messages shows one text bubble (no separate link preview); durations as "3m 36s" so they aren't read as clock times
 
 ## To do
 - [ ] Turn on GitHub Pages (Settings → Pages → main / root)

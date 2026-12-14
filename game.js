@@ -1004,10 +1004,24 @@ function afterMove() {
   requestRender();
 }
 
+// Help costs points in scores you compare or share: each undo +1, each hint +3, the
+// extra jar +5. Score = pours + penalty; par and friend challenges use the score.
+const PENALTY = { undo: 1, hint: 3, jar: 5 };
+const penaltyOf = r => (r.undos || 0) * PENALTY.undo + (r.hints || 0) * PENALTY.hint + (r.extraUsed ? PENALTY.jar : 0);
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+function aidsText(w) {
+  const a = [];
+  if (w.hints) a.push(plural(w.hints, 'hint'));
+  if (w.undos) a.push(plural(w.undos, 'undo'));
+  if (w.extraUsed) a.push('extra jar');
+  return a.join(', ');
+}
+// "14 pours" or "18 (14 pours +4 for 1 hint, 1 undo)"
+const scoreText = w => (w.pen ? `${w.score} (${w.moves} pours +${w.pen} for ${aidsText(w)})` : `${w.moves} pours`);
 const PRAISE = ['Perfect pour!', 'Not a grain wasted!', 'Sand master!', 'Flawless flow!', 'Pure zen!'];
 function onWin() {
   S.elapsed = playTime(); S.won = true;
-  const perfect = S.par != null && S.moves <= S.par;
+  const perfect = S.par != null && S.moves + penaltyOf(S) <= S.par;
   Sound.win(); vibrate(20);
   for (let k = 0; k < S.jars.length; k++) if (S.jars[k].length) { burst(k); if (perfect) burst(k); }
   requestRender();
@@ -1032,7 +1046,7 @@ function onWin() {
   save.current = null;
   }
   persist();
-  lastWin = { level: S.level, daily: S.daily, friend: S.friend, seed: seedOf(S), streak: S.daily ? save.daily.streak : 0, moves: S.moves, d: S.d, time: S.elapsed, clean: !S.hints && !S.extraUsed && !S.undos,
+  lastWin = { level: S.level, daily: S.daily, friend: S.friend, seed: seedOf(S), streak: S.daily ? save.daily.streak : 0, moves: S.moves, pen: penaltyOf(S), score: S.moves + penaltyOf(S), hints: S.hints, undos: S.undos, extraUsed: S.extraUsed, d: S.d, time: S.elapsed, clean: !S.hints && !S.extraUsed && !S.undos,
               praise: PRAISE[Math.floor(Math.random() * PRAISE.length)] };
   renderWin();
   setTimeout(() => { document.getElementById('winOverlay').hidden = false; updateLock(); }, 700);
@@ -1043,12 +1057,12 @@ function parResult() {
   const par = S && S.level === lastWin.level ? S.par : lastWin.par;
   if (par == null) return { par: null };
   lastWin.par = par;
-  return { par, perfect: lastWin.moves <= par, over: Math.max(0, lastWin.moves - par) };
+  return { par, perfect: lastWin.score <= par, over: Math.max(0, lastWin.score - par) };
 }
 function renderWin() {
   if (!lastWin) return;
   const pr = parResult();
-  document.getElementById('winText').textContent = `${roundName(lastWin)} · ${lastWin.moves} pours · ${fmtTime(lastWin.time)}`;
+  document.getElementById('winText').textContent = `${roundName(lastWin)} · ${scoreText(lastWin)} · ${fmtTime(lastWin.time)}`;
   let sub;
   if (!pr.par) sub = 'Working out par…';
   else if (pr.perfect) sub = `✨ ${lastWin.praise} Minimum pours — par ${pr.par}.`;
@@ -1056,9 +1070,9 @@ function renderWin() {
   if (pr.par && !pr.perfect && lastWin.clean) sub += ' · no hints or undos!';
   const f = lastWin.friend;
   if (f && f.m) {
-    const vs = lastWin.moves < f.m ? `You beat your friend: ${lastWin.moves} pours vs their ${f.m}!`
-      : lastWin.moves > f.m ? `Your friend did it in ${f.m} pours — so close.`
-      : lastWin.time < f.t * 1000 ? `Same ${f.m} pours as your friend, and faster!` : `Tied with your friend on ${f.m} pours.`;
+    const vs = lastWin.score < f.m ? `You beat your friend: ${lastWin.score} vs their ${f.m}!`
+      : lastWin.score > f.m ? `Your friend scored ${f.m} — so close.`
+      : lastWin.time < f.t * 1000 ? `Same score as your friend (${f.m}), and faster!` : `Tied with your friend on ${f.m}.`;
     sub = vs + ' ' + sub;
   }
   if (lastWin.daily && lastWin.streak > 1) sub += ` · 🔥 ${lastWin.streak}-day streak`;
@@ -1166,7 +1180,7 @@ function shareCard() {
     g.font = '800 92px system-ui, sans-serif'; g.fillText('Sand Sort', 540, 130);
     g.font = '700 48px system-ui, sans-serif';
     const pr = parResult();
-    g.fillText(`${roundName(lastWin)} · ${lastWin.moves} pours · ${fmtTime(lastWin.time)}`, 540, 205);
+    g.fillText(`${roundName(lastWin)} · ${lastWin.pen ? 'score ' + lastWin.score : lastWin.moves + ' pours'} · ${fmtTime(lastWin.time)}`, 540, 205);
     g.font = '700 42px system-ui, sans-serif';
     g.fillText(!pr.par ? '' : pr.perfect ? `✨ Perfect — par ${pr.par}` : `+${pr.over} over par (par ${pr.par})`, 540, 265);
     g.font = '600 38px system-ui, sans-serif'; g.fillText(shareUrl().replace(/^https?:\/\//, '').replace(/\/$/, ''), 540, 1300);
@@ -1184,7 +1198,7 @@ function dailyCardStats(g) {
   g.shadowBlur = 0; g.fillStyle = 'rgba(255,250,240,0.10)';
   g.beginPath(); g.roundRect(110, 340, 860, 720, 48); g.fill();
   g.fillStyle = '#fffaf0';
-  const rows = [[String(lastWin.moves), 'pours'], [fmtTime(lastWin.time), 'time'],
+  const rows = [lastWin.pen ? [String(lastWin.score), `score · ${lastWin.moves} pours +${lastWin.pen} for ${aidsText(lastWin)}`] : [String(lastWin.moves), 'pours'], [fmtTime(lastWin.time), 'time'],
     [!pr.par ? '–' : pr.perfect ? '✨ Par' : `+${pr.over}`, !pr.par ? 'par' : pr.perfect ? `perfect · par ${pr.par}` : `over par (par ${pr.par})`]];
   if (lastWin.streak > 1) rows.push([`🔥 ${lastWin.streak}`, 'day streak']);
   const step = 680 / rows.length;
@@ -1201,27 +1215,39 @@ const shareUrl = () => location.origin + location.pathname.replace(/index\.html$
 // The daily challenge link carries nothing: everyone already has today's puzzle.
 function challengeUrl(w) {
   if (w.daily) return shareUrl();
-  return `${shareUrl()}?p=${w.level}-${w.d}-${w.seed}&m=${w.moves}&t=${Math.round(w.time / 1000)}`;
+  return `${shareUrl()}?p=${w.level}-${w.d}-${w.seed}&m=${w.score}${w.pen ? '&x=' + w.pen : ''}&t=${Math.round(w.time / 1000)}`;
+}
+// Spoken-style duration ("3m 36s") so Messages doesn't underline it as a clock time.
+function fmtDur(ms) {
+  const t = Math.round(ms / 1000), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = t % 60;
+  return h ? `${h}h ${m}m` : m ? `${m}m ${s}s` : `${s}s`;
+}
+// The link sits mid-sentence: iOS Messages only splits a link into its own preview
+// bubble when it starts or ends the message, so this stays one text bubble (+ the card).
+function shareText(w, url) {
+  const pr = parResult();
+  const par = !pr.par ? '' : pr.perfect ? ' ✨ Perfect, on par!' : ` (+${pr.over} over par ${pr.par})`;
+  const name = w.daily ? `Daily challenge ${dayLabel(w.daily)}` : `Level ${w.level}`;
+  const score = w.pen ? `score ${w.score}, ${w.moves} pours +${w.pen} for ${aidsText(w)}` : `${w.moves} pours`;
+  return `🏜️ Sand Sort, ${name} — ${score} in ${fmtDur(w.time)}${par}\n` +
+    (w.daily ? `Today's puzzle is at ${url} for everyone. Your turn!` : `Play the same puzzle at ${url} and see if you can beat me!`);
 }
 async function shareResult() {
   if (!lastWin) return;
-  const pr = parResult();
-  const parTxt = !pr.par ? '' : pr.perfect ? ` ✨ Perfect — par ${pr.par}!` : ` (+${pr.over} over par ${pr.par})`;
-  const text = `🏜️ Sand Sort · ${lastWin.daily ? 'Daily ' + lastWin.daily : 'Level ' + lastWin.level}: ${lastWin.moves} pours in ${fmtTime(lastWin.time)}${parTxt}${lastWin.daily ? '' : ' Can you beat me?'}`;
-  const url = challengeUrl(lastWin);
+  const text = shareText(lastWin, challengeUrl(lastWin));
   try {
     const blob = await shareCard();
     const file = blob && new File([blob], `sand-sort-${lastWin.daily ? 'daily-' + lastWin.daily : 'level-' + lastWin.level}.png`, { type: 'image/png' });
     if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
-      await navigator.share({ files: [file], text: `${text} ${url}`, title: 'Sand Sort' });
+      await navigator.share({ files: [file], text });
       return;
     }
-    if (navigator.share) { await navigator.share({ title: 'Sand Sort', text, url }); return; }
-    await navigator.clipboard.writeText(`${text} ${url}`);
+    if (navigator.share) { await navigator.share({ text }); return; }
+    await navigator.clipboard.writeText(text);
     toast('Copied to clipboard');
   } catch (e) {
     if (e && e.name === 'AbortError') return;
-    try { await navigator.clipboard.writeText(`${text} ${url}`); toast('Copied to clipboard'); }
+    try { await navigator.clipboard.writeText(text); toast('Copied to clipboard'); }
     catch (e2) { toast('Sharing not available'); }
   }
 }
@@ -1276,7 +1302,8 @@ function updateHud() {
   $('levelLbl').textContent = S.friend ? `Friend · Lv ${S.level}` : S.daily ? 'Daily · ' + keyDate(S.daily).toLocaleDateString([], { day: 'numeric', month: 'short' }) : `Level ${S.level}`;
   $('diffLbl').textContent = `${diffName(S.d)} · difficulty ${S.d}`;
   $('movesLbl').textContent = S.moves;
-  $('parLbl').textContent = S.par != null ? `pours · par ${S.par}` : 'pours';
+  const pen = penaltyOf(S);
+  $('parLbl').textContent = 'pours' + (pen ? ` +${pen}` : '') + (S.par != null ? ` · par ${S.par}` : '');
   $('timeLbl').textContent = fmtTime(playTime());
   $('undoBtn').disabled = !S.history.length;
   $('jarBtn').disabled = S.extraUsed;
@@ -1297,6 +1324,7 @@ $('undoBtn').onclick = () => {
   lids = S.jars.map(j => (isComplete(j, S.cap) ? -1 : 0));
   selected = -1; hint = null;
   Sound.tap(0.3, 0.6); saveCurrent(); updateHud(); requestRender();
+  toast(`Undo · +${PENALTY.undo} to your score`);
 };
 $('restartBtn').onclick = () => {
   Sound.init();
@@ -1313,7 +1341,7 @@ $('hintBtn').onclick = () => {
   const sol = hintPath(S.jars, S.cap);
   if (!sol || !sol.moves.length) { toast(sol ? 'Already solved!' : 'No solution from here — try undo'); return; }
   const [i, j] = sol.moves[0];
-  S.hints++; saveCurrent();
+  S.hints++; saveCurrent(); updateHud(); toast(`Hint · +${PENALTY.hint} to your score`);
   selected = i; hint = { i, j };
   Sound.tap(0.2, 0.8);
   requestRender();
@@ -1326,7 +1354,7 @@ $('jarBtn').onclick = () => {
   S.history = S.history.map(h => { const a = JSON.parse(h); a.push([]); return JSON.stringify(a); });
   lifts.push(0); shakes.push(0); lids.push(0);
   layout(); saveCurrent(); updateHud(); requestRender();
-  Sound.knock();
+  Sound.knock(); toast(`Extra jar · +${PENALTY.jar} to your score`);
 };
 $('shareBtn').onclick = () => { Sound.init(); Sound.tap(0.2, 0.7); shareResult(); };
 $('parBtn').onclick = () => { Sound.init(); startReplay(); };
@@ -1508,16 +1536,17 @@ function parseFriend() {
   if (!m) return null;
   const level = +m[1], d = +m[2], seed = +m[3];
   if (!level || !d || seed > 4294967295) return null;
-  return { level, d, seed, m: Math.max(0, +q.get('m') || 0), t: Math.max(0, +q.get('t') || 0) };
+  const mm = Math.max(0, +q.get('m') || 0);
+  return { level, d, seed, m: mm, x: Math.min(mm, Math.max(0, +q.get('x') || 0)), t: Math.max(0, +q.get('t') || 0) };
 }
 function offerFriend() {
   const f = parseFriend();
   if (!f) return false;
   history.replaceState(null, '', location.pathname); // don't re-offer on reload
   friendOffer = f;
-  $('friendText').textContent = `Level ${f.level} · ${diffName(f.d)}.` + (f.m ? ` Your friend sorted it in ${f.m} pours (${fmtTime(f.t * 1000)}). Can you beat that?` : ' Can you sort it?');
+  $('friendText').textContent = `Level ${f.level} · ${diffName(f.d)}.` + (!f.m ? ' Can you sort it?' : f.x ? ` Your friend scored ${f.m} (${f.m - f.x} pours +${f.x} for help) in ${fmtTime(f.t * 1000)}. Can you beat that?` : ` Your friend sorted it in ${f.m} pours (${fmtTime(f.t * 1000)}). Can you beat that?`);
   const locked = limitReached();
-  $('friendSub').textContent = locked ? `Play limit reached — challenges open again at ${fmtClock(periodEnd(save.limit.per))}.` : 'It won\'t change your own level.';
+  $('friendSub').textContent = locked ? `Play limit reached — challenges open again at ${fmtClock(periodEnd(save.limit.per))}.` : 'Undo +1, hint +3, extra jar +5 count against your score. It won\'t change your own level.';
   $('friendPlay').disabled = locked;
   const mine = save.current && save.current.moves > 0;
   $('friendSkip').textContent = save.solved || mine ? 'Continue my levels' : 'Start my own levels';
