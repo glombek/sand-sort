@@ -32,6 +32,11 @@ header {
   box-shadow: inset 0 1px 0 rgba(255,255,255,.18), 0 4px 12px rgba(0, 0, 0, .25);
 }
 svg { width: 24px; height: 24px; fill: none; stroke: #fffaf0; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+#hapticPad {
+  position: fixed; z-index: 2; opacity: 0.011; touch-action: none; overflow: hidden; display: block;
+  -webkit-user-select: none; user-select: none;
+}
+#hapticPad input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; pointer-events: none; }
 #board { flex: 1; width: 100%; min-height: 0; touch-action: none; display: block; }
 footer {
   display: flex; justify-content: center; gap: 10px; padding: 6px 12px 14px;

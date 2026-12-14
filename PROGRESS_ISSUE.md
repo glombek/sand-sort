@@ -35,6 +35,8 @@
 - [x] "Compare with par": replays the par route closest to the player's pours (matching pours fast in teal, pause with You/Par labels where par differs, then par's finish); volume raised ~2x
 - [x] Louder effects only (empty knock and cork ~4x, glass tap ~3x, sand ~2x); celebration level unchanged
 - [x] Haptic tick with every glass tap sound (pick up, put down, tapping a finished bottle)
+- [x] iOS 26.5 blocked scripted switch haptics: board now covered by an invisible real switch the player's tap toggles (cancelled for silent taps) — needs on-device check
+- [x] Knock and cork ~2.5x louder, glass tap ~1.4x, gentler limiter
 
 ## To do
 - [ ] Turn on GitHub Pages (Settings → Pages → main / root)

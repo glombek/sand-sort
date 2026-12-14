@@ -223,7 +223,7 @@ const Sound = (() => {
     ctx = new AC();
     makeBuffers(ctx.sampleRate);
     const comp = ctx.createDynamicsCompressor();
-    comp.threshold.value = -24; comp.ratio.value = 3;
+    comp.threshold.value = -10; comp.ratio.value = 2.5;
     comp.connect(ctx.destination);
     master = ctx.createGain(); master.gain.value = 0.34; // quiet, but clearly there master.connect(comp);
     verb = ctx.createConvolver(); verb.buffer = irBuf;
@@ -333,17 +333,17 @@ const Sound = (() => {
   function tap(fill = 0.5, vol = 1) {
     if (!on()) return;
     const f0 = (980 + (1 - fill) * 260) * (0.98 + Math.random() * 0.04);
-    contact(0.15 * vol, 1100);
-    softPartial(f0, 0.32, 0.066 * vol, 1800, 0.45);
-    softPartial(f0 * 2.7, 0.12, 0.012 * vol, 1800, 0.3);
+    contact(0.21 * vol, 1100);
+    softPartial(f0, 0.32, 0.092 * vol, 1800, 0.45);
+    softPartial(f0 * 2.7, 0.12, 0.017 * vol, 1800, 0.3);
   }
   // Dull, hollow knock: an empty bottle (or one that won't take the sand).
   function knock() {
     if (!on()) return;
     const f0 = 420 * (0.97 + Math.random() * 0.06);
-    contact(0.28, 700);
-    softPartial(f0, 0.16, 0.1, 900, 0.2);
-    softPartial(f0 * 2.2, 0.07, 0.024, 900, 0.15);
+    contact(0.7, 700);
+    softPartial(f0, 0.16, 0.25, 900, 0.2);
+    softPartial(f0 * 2.2, 0.07, 0.06, 900, 0.15);
   }
   // A cork pushed into the neck: a soft, damped "thup" with a hint of wood.
   function cork(delay = 0) {
@@ -352,13 +352,13 @@ const Sound = (() => {
     const o = ctx.createOscillator(); o.type = 'sine';
     o.frequency.setValueAtTime(520, t); o.frequency.exponentialRampToValueAtTime(190, t + 0.07);
     const og = ctx.createGain();
-    og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(0.36, t + 0.008);
+    og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(0.9, t + 0.008);
     og.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
     o.connect(og); og.connect(master); o.start(t); o.stop(t + 0.15);
     const n = ctx.createBufferSource(); n.buffer = pinkBuf;
     const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 1.2;
     const ng = ctx.createGain();
-    ng.gain.setValueAtTime(0.0001, t); ng.gain.exponentialRampToValueAtTime(0.45, t + 0.005);
+    ng.gain.setValueAtTime(0.0001, t); ng.gain.exponentialRampToValueAtTime(1.1, t + 0.005);
     ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
     n.connect(f); f.connect(ng); ng.connect(master); n.start(t, Math.random() * 2); n.stop(t + 0.08);
   }
@@ -378,27 +378,17 @@ const Sound = (() => {
   }
   return { init, reset, pour, tap, knock, cork, win };
 })();
-// Haptics. Android: Vibration API. iOS has no Vibration API, but Safari 18+ plays
-// a haptic tick when a switch control is toggled. iOS only allows that during a
-// touchend/click, so taps queue a tick that fires when the finger lifts.
+// Haptics. Android: Vibration API.
+// iOS has no Vibration API. iOS plays its own haptic when the user toggles a switch
+// control, and since iOS 26.5 only a real user tap does it (a scripted click no
+// longer works). So an invisible switch covers the board: the player's own tap
+// flips it, and taps that shouldn't buzz cancel the flip.
 let tickPending = false;
-function iosTick() {
-  const label = document.createElement('label');
-  label.ariaHidden = 'true'; label.style.display = 'none';
-  const input = document.createElement('input');
-  input.type = 'checkbox'; input.setAttribute('switch', '');
-  label.appendChild(input);
-  document.head.appendChild(label);
-  label.click();
-  document.head.removeChild(label);
-}
 function vibrate(p, fromTap = false) {
   if (!save.vibe) return;
   if (navigator.vibrate) { try { navigator.vibrate(p); } catch (e) { /* ignore */ } return; }
   if (fromTap) tickPending = true;
 }
-function flushTick() { if (tickPending) { tickPending = false; try { iosTick(); } catch (e) { /* ignore */ } } }
-['touchend', 'click'].forEach(ev => window.addEventListener(ev, flushTick, { capture: true, passive: true }));
 
 // ---------------------------------------------------------------- graphics helpers
 const board = document.getElementById('board');
@@ -518,6 +508,7 @@ function layout() {
 }
 
 function resize() {
+  if (typeof placePad === 'function') placePad();
   DPR = Math.min(window.devicePixelRatio || 1, 2.5);
   const r = board.getBoundingClientRect();
   W = r.width; H = r.height;
@@ -1165,7 +1156,19 @@ function hitJar(px, py) {
   return -1;
 }
 const fillOf = k => S.jars[k].length / S.cap;
-board.addEventListener('pointerdown', e => {
+const hapticPad = document.getElementById('hapticPad');
+function placePad() {
+  const r = board.getBoundingClientRect();
+  Object.assign(hapticPad.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+}
+// Only let the switch flip (and so buzz on iOS) when this tap asked for a haptic.
+hapticPad.addEventListener('click', e => {
+  if (e.target !== hapticPad) return;
+  if (!tickPending) e.preventDefault();
+  tickPending = false;
+});
+hapticPad.addEventListener('pointerdown', e => {
+  tickPending = false;
   Sound.init();
   if (busy || !S || replay) return;
   const rect = board.getBoundingClientRect();

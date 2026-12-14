@@ -31,6 +31,8 @@
   </header>
 
   <canvas id="board"></canvas>
+  <!-- Invisible switch over the board: on iOS the player's tap toggles it, which plays the system haptic. -->
+  <label id="hapticPad" aria-hidden="true"><input type="checkbox" switch tabindex="-1"></label>
 
   <footer>
     <button class="tool" id="undoBtn"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg><span>Undo</span></button>
