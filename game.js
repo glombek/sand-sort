@@ -49,6 +49,7 @@ let save = Object.assign({}, defaults);
 try { Object.assign(save, JSON.parse(localStorage.getItem(STORE_KEY) || '{}')); } catch (e) { /* ignore */ }
 // Older saves had one 'sound' switch: carry it over to both new switches.
 if ('sound' in save) { if (save.sound === false) { save.sfx = false; save.celebrate = false; } delete save.sound; }
+save.daily = Object.assign({ done: '', skipped: '', streak: 0, round: null }, save.daily);
 function persist() { try { localStorage.setItem(STORE_KEY, JSON.stringify(save)); } catch (e) { /* ignore */ } }
 
 // ---------------------------------------------------------------- rng
@@ -82,9 +83,9 @@ function diffName(d) {
 }
 
 // ---------------------------------------------------------------- generator
-function generate(level, score) {
+function generate(level, score, seed) {
   const p = paramsFor(score);
-  const rnd = mulberry32(level * 7919 + p.d * 104729 + 17);
+  const rnd = mulberry32(seed != null ? seed : level * 7919 + p.d * 104729 + 17);
   const candidates = [];
   for (let attempt = 0; attempt < 40 && candidates.length < 7; attempt++) {
     const units = [];
@@ -104,7 +105,7 @@ function generate(level, score) {
     candidates.push({ jars, metric });
   }
   if (!candidates.length) { // extremely unlikely; fall back to an easier layout
-    return generate(level + 1000, Math.max(1, score - 3));
+    return generate(level + 1000, Math.max(1, score - 3), seed != null ? seed + 1000 : undefined);
   }
   candidates.sort((a, b) => a.metric - b.metric);
   const pick = candidates[Math.round(p.hardness * (candidates.length - 1))];
@@ -124,8 +125,10 @@ function newRound() {
 }
 function saveCurrent() {
   if (S && !S.won && !document.hidden) { S.elapsed = playTime(); tStart = performance.now(); }
-  save.current = S; persist();
+  stash();
 }
+// The level round and the daily challenge are stored separately, so either can be paused.
+function stash() { if (S && S.daily) save.daily.round = S; else save.current = S; persist(); }
 
 // ---------------------------------------------------------------- timer
 let tStart = performance.now();
@@ -156,7 +159,7 @@ function requestPar() {
 function onPar(r) {
   if (!S || r.id !== roundId() || r.par == null) return;
   S.par = r.par; S.parExact = r.exact; S.parMoves = r.moves;
-  save.current = S; persist();
+  stash();
   updateHud();
   if (!document.getElementById('winOverlay').hidden) renderWin();
 }
@@ -1005,20 +1008,26 @@ function onWin() {
   Sound.win(); vibrate(20);
   for (let k = 0; k < S.jars.length; k++) if (S.jars[k].length) { burst(k); if (perfect) burst(k); }
   requestRender();
+  save.solved++;
+  if (perfect) save.perfect = (save.perfect || 0) + 1;
+  save.plays = (save.plays || []).map(x => (typeof x === 'number' ? { t: x, ms: 0 } : x))
+    .filter(x => x.t > Date.now() - 2 * 86400000).concat({ t: Date.now(), ms: Math.round(S.elapsed) });
+  if (S.daily) {
+    // The daily challenge doesn't move the level or the difficulty rating.
+    save.daily.streak = save.daily.done === dayShift(S.daily, -1) ? (save.daily.streak || 0) + 1 : 1;
+    save.daily.done = S.daily; save.daily.round = null;
+  } else {
   let delta = 1;
   if (!S.hints && !S.extraUsed && !S.undos) delta += 0.5;
   if (perfect) delta += 0.25;
   delta -= S.hints * 0.3 + (S.extraUsed ? 0.4 : 0) + Math.min(0.3, S.undos * 0.05);
   delta = Math.max(0.25, Math.min(1.75, delta));
   save.rating = Math.round((save.rating + delta) * 100) / 100;
-  save.solved++;
-  save.plays = (save.plays || []).map(x => (typeof x === 'number' ? { t: x, ms: 0 } : x))
-    .filter(x => x.t > Date.now() - 2 * 86400000).concat({ t: Date.now(), ms: Math.round(S.elapsed) });
   save.level = S.level + 1;
   save.current = null;
-  if (perfect) save.perfect = (save.perfect || 0) + 1;
+  }
   persist();
-  lastWin = { level: S.level, moves: S.moves, d: S.d, time: S.elapsed, clean: !S.hints && !S.extraUsed && !S.undos,
+  lastWin = { level: S.level, daily: S.daily, streak: S.daily ? save.daily.streak : 0, moves: S.moves, d: S.d, time: S.elapsed, clean: !S.hints && !S.extraUsed && !S.undos,
               praise: PRAISE[Math.floor(Math.random() * PRAISE.length)] };
   renderWin();
   setTimeout(() => { document.getElementById('winOverlay').hidden = false; updateLock(); }, 700);
@@ -1034,12 +1043,13 @@ function parResult() {
 function renderWin() {
   if (!lastWin) return;
   const pr = parResult();
-  document.getElementById('winText').textContent = `Level ${lastWin.level} · ${lastWin.moves} pours · ${fmtTime(lastWin.time)}`;
+  document.getElementById('winText').textContent = `${roundName(lastWin)} · ${lastWin.moves} pours · ${fmtTime(lastWin.time)}`;
   let sub;
   if (!pr.par) sub = 'Working out par…';
   else if (pr.perfect) sub = `✨ ${lastWin.praise} Minimum pours — par ${pr.par}.`;
   else sub = `+${pr.over} over par (par ${pr.par})`;
   if (pr.par && !pr.perfect && lastWin.clean) sub += ' · no hints or undos!';
+  if (lastWin.daily && lastWin.streak > 1) sub += ` · 🔥 ${lastWin.streak}-day streak`;
   document.getElementById('winSub').textContent = sub;
   document.querySelector('#winOverlay h2').textContent = pr.par && pr.perfect ? 'Perfect!' : 'Sorted!';
   document.getElementById('parBtn').hidden = !(pr.par && !pr.perfect && S && S.level === lastWin.level);
@@ -1137,29 +1147,52 @@ function shareCard() {
     const cover = Math.max(c.width / bg.width, c.height / bg.height);
     g.drawImage(bg, (c.width - bg.width * cover) / 2, (c.height - bg.height * cover) / 2, bg.width * cover, bg.height * cover);
     const fit = Math.min(1000 / board.width, 930 / board.height);
+    if (lastWin.daily) { dailyCardStats(g); c.toBlob(b => resolve(b), 'image/png'); return; }
     g.drawImage(board, (c.width - board.width * fit) / 2, 290 + (930 - board.height * fit) / 2, board.width * fit, board.height * fit);
     g.textAlign = 'center'; g.fillStyle = '#fffaf0';
     g.shadowColor = 'rgba(90,40,10,0.4)'; g.shadowBlur = 16;
     g.font = '800 92px system-ui, sans-serif'; g.fillText('Sand Sort', 540, 130);
     g.font = '700 48px system-ui, sans-serif';
     const pr = parResult();
-    g.fillText(`Level ${lastWin.level} · ${lastWin.moves} pours · ${fmtTime(lastWin.time)}`, 540, 205);
+    g.fillText(`${roundName(lastWin)} · ${lastWin.moves} pours · ${fmtTime(lastWin.time)}`, 540, 205);
     g.font = '700 42px system-ui, sans-serif';
     g.fillText(!pr.par ? '' : pr.perfect ? `✨ Perfect — par ${pr.par}` : `+${pr.over} over par (par ${pr.par})`, 540, 265);
     g.font = '600 38px system-ui, sans-serif'; g.fillText(shareUrl().replace(/^https?:\/\//, '').replace(/\/$/, ''), 540, 1300);
     c.toBlob(b => resolve(b), 'image/png');
   });
 }
+// The daily card shows only the stats: no board, colours or bottle shape that could give
+// away today's puzzle or its solution.
+function dailyCardStats(g) {
+  const pr = parResult();
+  g.textAlign = 'center'; g.fillStyle = '#fffaf0';
+  g.shadowColor = 'rgba(90,40,10,0.4)'; g.shadowBlur = 16;
+  g.font = '800 92px system-ui, sans-serif'; g.fillText('Sand Sort', 540, 170);
+  g.font = '700 52px system-ui, sans-serif'; g.fillText('Daily challenge · ' + dayLabel(lastWin.daily), 540, 250);
+  g.shadowBlur = 0; g.fillStyle = 'rgba(255,250,240,0.10)';
+  g.beginPath(); g.roundRect(110, 340, 860, 720, 48); g.fill();
+  g.fillStyle = '#fffaf0';
+  const rows = [[String(lastWin.moves), 'pours'], [fmtTime(lastWin.time), 'time'],
+    [!pr.par ? '–' : pr.perfect ? '✨ Par' : `+${pr.over}`, !pr.par ? 'par' : pr.perfect ? `perfect · par ${pr.par}` : `over par (par ${pr.par})`]];
+  if (lastWin.streak > 1) rows.push([`🔥 ${lastWin.streak}`, 'day streak']);
+  const step = 680 / rows.length;
+  rows.forEach(([big, small], i) => {
+    const y = 340 + step * i + step / 2;
+    g.font = '800 104px system-ui, sans-serif'; g.fillText(big, 540, y + 18);
+    g.font = '600 40px system-ui, sans-serif'; g.fillStyle = 'rgba(255,250,240,0.75)'; g.fillText(small, 540, y + 70); g.fillStyle = '#fffaf0';
+  });
+  g.font = '600 38px system-ui, sans-serif'; g.fillText(shareUrl().replace(/^https?:\/\//, '').replace(/\/$/, ''), 540, 1300);
+}
 const shareUrl = () => location.origin + location.pathname.replace(/index\.html$/, '');
 async function shareResult() {
   if (!lastWin) return;
   const pr = parResult();
   const parTxt = !pr.par ? '' : pr.perfect ? ` ✨ Perfect — par ${pr.par}!` : ` (+${pr.over} over par ${pr.par})`;
-  const text = `🏜️ Sand Sort · Level ${lastWin.level}: ${lastWin.moves} pours in ${fmtTime(lastWin.time)}${parTxt}`;
+  const text = `🏜️ Sand Sort · ${lastWin.daily ? 'Daily ' + lastWin.daily : 'Level ' + lastWin.level}: ${lastWin.moves} pours in ${fmtTime(lastWin.time)}${parTxt}`;
   const url = shareUrl();
   try {
     const blob = await shareCard();
-    const file = blob && new File([blob], `sand-sort-level-${lastWin.level}.png`, { type: 'image/png' });
+    const file = blob && new File([blob], `sand-sort-${lastWin.daily ? 'daily-' + lastWin.daily : 'level-' + lastWin.level}.png`, { type: 'image/png' });
     if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
       await navigator.share({ files: [file], text: `${text} ${url}`, title: 'Sand Sort' });
       return;
@@ -1221,7 +1254,7 @@ hapticPad.addEventListener('pointerdown', e => {
 // ---------------------------------------------------------------- HUD & buttons
 const $ = id => document.getElementById(id);
 function updateHud() {
-  $('levelLbl').textContent = `Level ${S.level}`;
+  $('levelLbl').textContent = S.daily ? 'Daily · ' + keyDate(S.daily).toLocaleDateString([], { day: 'numeric', month: 'short' }) : `Level ${S.level}`;
   $('diffLbl').textContent = `${diffName(S.d)} · difficulty ${S.d}`;
   $('movesLbl').textContent = S.moves;
   $('parLbl').textContent = S.par != null ? `pours · par ${S.par}` : 'pours';
@@ -1280,6 +1313,7 @@ $('shareBtn').onclick = () => { Sound.init(); Sound.tap(0.2, 0.7); shareResult()
 $('parBtn').onclick = () => { Sound.init(); startReplay(); };
 $('replayDone').onclick = () => { Sound.init(); endReplay(); };
 $('nextBtn').onclick = () => {
+  if (S && S.daily) { Sound.init(); $('winOverlay').hidden = true; backToLevels(); return; }
   if (limitReached()) { updateLock(); return; }
   Sound.init();
   $('winOverlay').hidden = true;
@@ -1287,8 +1321,8 @@ $('nextBtn').onclick = () => {
 };
 $('menuBtn').onclick = () => {
   Sound.init();
-  refreshLimitUi(); $('volRange').value = save.volume ?? 80; $('sfxChk').checked = save.sfx; $('celebChk').checked = save.celebrate; $('symChk').checked = save.symbols; $('vibeChk').checked = save.vibe;
-  $('stats').innerHTML = `<div><b>${save.solved}</b>solved</div><div><b>${save.perfect || 0}</b>perfect</div><div><b>${S.level}</b>level</div><div><b>${Math.floor(save.rating)}</b>difficulty</div>`;
+  refreshDailyBtn(); refreshLimitUi(); $('volRange').value = save.volume ?? 80; $('sfxChk').checked = save.sfx; $('celebChk').checked = save.celebrate; $('symChk').checked = save.symbols; $('vibeChk').checked = save.vibe;
+  $('stats').innerHTML = `<div><b>${save.solved}</b>solved</div><div><b>${save.perfect || 0}</b>perfect</div><div><b>${save.level}</b>level</div><div><b>${Math.floor(save.rating)}</b>difficulty</div>`;
   $('menuOverlay').hidden = false;
 };
 $('closeMenuBtn').onclick = () => { $('menuOverlay').hidden = true; updateLock(); };
@@ -1302,6 +1336,7 @@ $('resetBtn').onclick = () => {
   if (!confirm('Reset all progress? This cannot be undone.')) return;
   const { sfx, celebrate, volume, vibe, symbols, limit, plays } = save;
   save = Object.assign({}, defaults, { sfx, celebrate, volume, vibe, symbols, limit, plays });
+  save.daily = { done: '', skipped: '', streak: 0, round: null };
   persist();
   $('menuOverlay').hidden = true;
   startRound();
@@ -1352,8 +1387,9 @@ function updateLock() {
     $('lockSub').textContent = `Next round at ${fmtClock(end)} (in ${fmtWait(end - Date.now())})`;
   }
   const nb = $('nextBtn');
-  nb.disabled = locked;
-  nb.textContent = locked ? `Next round at ${fmtClock(periodEnd(save.limit.per))}` : 'Next level';
+  const daily = !!(S && S.daily);
+  nb.disabled = locked && !daily;
+  nb.textContent = daily ? 'Back to levels' : locked ? `Next round at ${fmtClock(periodEnd(save.limit.per))}` : 'Next level';
   $('winMenuBtn').hidden = !locked;
   if (!$('menuOverlay').hidden) refreshLimitUi();
 }
@@ -1403,8 +1439,7 @@ function startRound() {
   resetView(); layout(); updateHud(); requestRender();
   updateLock();
 }
-function boot() {
-  buildPatterns();
+function loadLevelRound() {
   const cur = save.current;
   if (cur && cur.level === save.level && Array.isArray(cur.jars)) {
     S = cur;
@@ -1416,15 +1451,85 @@ function boot() {
   } else {
     newRound(); resetView();
   }
-  resize(); updateHud(); updateLock();
 }
+function boot() {
+  buildPatterns();
+  loadLevelRound();
+  resize(); updateHud(); updateLock();
+  offerDaily();
+}
+
+// ---------------------------------------------------------------- daily challenge
+// One puzzle per calendar day, the same for everyone: the date seeds the generator.
+// Difficulty follows the weekday (gentle Monday, toughest Sunday). It is offered when
+// the game loads and today's isn't done; it can be skipped and played later from the menu.
+const DAILY_D = [32, 8, 11, 14, 18, 22, 26]; // Sun..Sat
+const pad2 = n => String(n).padStart(2, '0');
+const dayKey = (t = new Date()) => `${t.getFullYear()}-${pad2(t.getMonth() + 1)}-${pad2(t.getDate())}`;
+const keyDate = key => { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d); };
+const dayShift = (key, n) => { const t = keyDate(key); t.setDate(t.getDate() + n); return dayKey(t); };
+const dayLabel = key => keyDate(key).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+function daySeed(key) { let h = 2166136261; for (const ch of 'sandsort:' + key) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h >>> 0; }
+function roundName(r) { return r.daily ? `Daily · ${dayLabel(r.daily)}` : `Level ${r.level}`; }
+function dailyInProgress(key = dayKey()) { const r = save.daily.round; return r && r.daily === key && !r.won ? r : null; }
+function startDaily() {
+  const key = dayKey();
+  const resume = dailyInProgress(key);
+  if (!resume && limitReached()) { updateLock(); return; }
+  if (S && !S.won && !S.daily) saveCurrent();
+  if (resume) { S = resume; tStart = performance.now(); requestPar(); }
+  else {
+    const seed = daySeed(key);
+    const g = generate(0, DAILY_D[keyDate(key).getDay()], seed);
+    S = { daily: key, level: 'daily-' + key, d: g.d, cap: g.cap, shape: SHAPE_NAMES[seed % SHAPE_NAMES.length], jars: g.jars,
+          initial: JSON.stringify(g.jars), history: [], log: [], moves: 0, extraUsed: false, hints: 0, undos: 0, par: null, parExact: false, elapsed: 0 };
+    tStart = performance.now(); saveCurrent(); requestPar();
+  }
+  for (const id of ['dailyOverlay', 'winOverlay', 'menuOverlay']) $(id).hidden = true;
+  resetView(); layout(); updateHud(); requestRender(); updateLock();
+}
+function backToLevels() {
+  if (S && S.daily && !S.won) saveCurrent();
+  loadLevelRound(); layout(); updateHud(); requestRender(); updateLock();
+}
+let offeredDay = '';
+function offerDaily() {
+  const key = dayKey(), dl = save.daily;
+  offeredDay = key;
+  if (dl.done === key || dl.skipped === key || (S && S.daily) || limitReached() && !dailyInProgress(key)) return;
+  if (!$('winOverlay').hidden || !$('menuOverlay').hidden || !$('lockOverlay').hidden || replay) return;
+  $('dailyText').textContent = `${dayLabel(key)} · ${diffName(DAILY_D[keyDate(key).getDay()])}. The same puzzle for everyone today.`;
+  const streak = dl.done === dayShift(key, -1) && dl.streak ? dl.streak : 0;
+  $('dailySub').textContent = streak ? `🔥 ${streak}-day streak — keep it going` : 'Solve it to start a streak.';
+  $('dailyPlay').textContent = dailyInProgress(key) ? 'Continue daily challenge' : 'Play daily challenge';
+  $('dailyOverlay').hidden = false;
+}
+function refreshDailyBtn() {
+  const b = $('dailyMenuBtn'), key = dayKey();
+  if (S && S.daily && !S.won) { b.textContent = 'Back to levels'; b.disabled = false; return; }
+  const done = save.daily.done === key;
+  b.textContent = done ? 'Daily challenge done ✓' : dailyInProgress(key) ? 'Continue daily challenge' : 'Play daily challenge';
+  b.disabled = done || (limitReached() && !dailyInProgress(key));
+}
+$('dailyPlay').onclick = () => { Sound.init(); startDaily(); };
+$('dailySkip').onclick = () => {
+  save.daily.skipped = dayKey(); persist();
+  $('dailyOverlay').hidden = true;
+  tStart = performance.now(); // the prompt's time doesn't count
+  updateLock();
+};
+$('dailyMenuBtn').onclick = () => {
+  Sound.init();
+  if (S && S.daily && !S.won) { $('menuOverlay').hidden = true; backToLevels(); } else startDaily();
+};
+document.addEventListener('visibilitychange', () => { if (!document.hidden && offeredDay !== dayKey()) offerDaily(); });
 ['touchend', 'click', 'keydown'].forEach(ev => window.addEventListener(ev, () => Sound.init(), { passive: true }));
 window.addEventListener('pageshow', e => { if (e.persisted) Sound.reset(); });
 window.addEventListener('resize', resize);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) Sound.reset();
   if (!S || S.won) return;
-  if (document.hidden) { S.elapsed = (S.elapsed || 0) + (performance.now() - tStart); save.current = S; persist(); }
+  if (document.hidden) { S.elapsed = (S.elapsed || 0) + (performance.now() - tStart); stash(); }
   else tStart = performance.now();
 });
 boot();

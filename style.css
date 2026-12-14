@@ -141,3 +141,11 @@ body.replaying header .icon-btn { pointer-events: none; opacity: .4; }
 @keyframes fade { from { opacity: 0; } }
 @keyframes pop { from { transform: scale(.7); opacity: 0; } }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* daily challenge prompt: pops in with a warm glow */
+#dailyOverlay .card { animation: dailyIn .7s cubic-bezier(.2,.9,.3,1.2) both, dailyGlow 2.4s ease-in-out .7s 2; }
+@keyframes dailyIn { from { transform: scale(.8) translateY(20px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes dailyGlow { 50% { box-shadow: 0 0 0 6px rgba(243,168,59,.35), 0 20px 60px rgba(0,0,0,.4); } }
+.burst.sun { animation: spin 12s linear infinite; }
+#dailyMenuBtn { margin-bottom: 8px; }
+button.secondary:disabled { opacity: .55; }

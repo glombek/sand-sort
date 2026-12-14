@@ -41,9 +41,10 @@
 - [x] Volume slider in the menu (default -8 dB); glass tap a further -2.5 dB
 - [x] Palette re-chosen by measurement: worst pair under any colour-vision type 6.1 → 15.6 CIEDE2000 (calm chroma cap, ordered for early levels); glass tap -3.5 dB
 - [x] Play limit: N rounds or N minutes per hour/day; editable until reached, then locked until the next hour/midnight; a round in progress always finishes
+- [x] Daily challenge: seeded by the date (same puzzle for everyone, weekday difficulty), offered on load until done or skipped, playable from the menu, streaks, stats-only share card
 
 ## To do
 - [ ] Turn on GitHub Pages (Settings → Pages → main / root)
 - [ ] Re-test on iPhone after update: sound, haptics, bottom strip
 - [ ] Cloudflare DNS: CNAME sandsort → glombek.github.io (DNS only), then Enforce HTTPS
-- [ ] Ideas: hidden "mystery" layers at high difficulty, daily puzzle
+- [ ] Ideas: hidden "mystery" layers at high difficulty
