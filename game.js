@@ -115,7 +115,7 @@ let S = null; // { level, d, cap, jars, history, moves, extraUsed, hints, undos 
 function newRound() {
   const g = generate(save.level, save.rating);
   S = { level: save.level, d: g.d, cap: g.cap, shape: shapeFor(save.level), jars: g.jars, initial: JSON.stringify(g.jars),
-        history: [], moves: 0, extraUsed: false, hints: 0, undos: 0, par: null, parExact: false, elapsed: 0 };
+        history: [], log: [], moves: 0, extraUsed: false, hints: 0, undos: 0, par: null, parExact: false, elapsed: 0 };
   tStart = performance.now();
   saveCurrent();
   requestPar();
@@ -141,7 +141,7 @@ function fmtTime(ms) {
 let parWorker = null;
 try {
   parWorker = new Worker('par-worker.js');
-  parWorker.onmessage = e => onPar(e.data);
+  parWorker.onmessage = e => (e.data.type === 'closest' ? onClosest(e.data) : onPar(e.data));
   parWorker.onerror = () => { parWorker = null; };
 } catch (e) { parWorker = null; }
 const roundId = () => S.level + ':' + S.initial;
@@ -225,9 +225,9 @@ const Sound = (() => {
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -24; comp.ratio.value = 3;
     comp.connect(ctx.destination);
-    master = ctx.createGain(); master.gain.value = 0.16; // everything sits just above silence master.connect(comp);
+    master = ctx.createGain(); master.gain.value = 0.34; // quiet, but clearly there master.connect(comp);
     verb = ctx.createConvolver(); verb.buffer = irBuf;
-    const wet = ctx.createGain(); wet.gain.value = 0.05;
+    const wet = ctx.createGain(); wet.gain.value = 0.1;
     verb.connect(wet); wet.connect(comp);
   }
   function unlock() {
@@ -814,7 +814,7 @@ function frame(now) {
   particles = particles.filter(p => !p.dead);
   for (const s of sparkles) { s.life -= 0.014; s.x += s.vx; s.y += s.vy; s.vy += 0.05; }
   sparkles = sparkles.filter(s => s.life > 0);
-  if (hint || shakes.some(s => s && now - s < 400) || lids.some(l => l > 0 && now - l < 700)) active = true;
+  if (marks.length || hint || shakes.some(s => s && now - s < 400) || lids.some(l => l > 0 && now - l < 700)) active = true;
 
   draw(now);
   if (active) requestRender();
@@ -843,6 +843,19 @@ function draw(now) {
     ctx.beginPath();
     const ax = r.x + r.w / 2, ay = r.y - 26 + bob;
     ctx.moveTo(ax - 10, ay - 12); ctx.lineTo(ax + 10, ay - 12); ctx.lineTo(ax, ay); ctx.closePath(); ctx.fill();
+  }
+  // labels above bottles (par comparison)
+  for (const m of marks) {
+    const r = L[m.k];
+    if (!r) continue;
+    ctx.font = '800 12px system-ui, sans-serif';
+    const tw = ctx.measureText(m.text).width + 16;
+    const x = r.x + r.w / 2 - tw / 2, y = r.y - lifts[m.k] * r.w * 0.55 - 34 - (m.row || 0) * 24;
+    ctx.fillStyle = m.color;
+    ctx.beginPath(); ctx.roundRect(x, y, tw, 20, 10); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(m.text, x + tw / 2, y + 10.5);
+    ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
   }
   // falling stream
   if (anim && anim.phase === 'pour') {
@@ -923,12 +936,12 @@ function burst(k) {
 }
 
 // ---------------------------------------------------------------- moves
-function startPour(i, j) {
+function startPour(i, j, speed = 1) {
   const amt = pourAmount(i, j);
   const c = topOf(S.jars[i]);
   busy = true; hint = null;
   anim = { i, j, amt, c, phase: 'go', t0: performance.now(), p: 0,
-    dur: { go: 480, pour: 750 + 260 * amt, back: 460 } };
+    dur: { go: 480 * speed, pour: (750 + 260 * amt) * speed, back: 460 * speed } };
   selected = -1;
   requestRender();
 }
@@ -945,6 +958,7 @@ function commitPour(now) {
     return;
   }
   S.history.push(JSON.stringify(S.jars));
+  (S.log || (S.log = [])).push([i, j]);
   if (S.history.length > 300) S.history.shift();
   for (let n = 0; n < amt; n++) S.jars[j].push(S.jars[i].pop());
   S.moves++;
@@ -1011,39 +1025,81 @@ function renderWin() {
   document.getElementById('parBtn').hidden = !(pr.par && !pr.perfect && S && S.level === lastWin.level);
 }
 
-// ---------------------------------------------------------------- par solution replay
-let replay = null; // { moves, idx }
+// ---------------------------------------------------------------- compare with par
+// Replays the par solution closest to the player's pours: the player's matching
+// pours first (fast, teal), a pause where par goes a different way, then par's finish.
+let replay = null; // { moves, idx, k, deviation, shownDev }
+let marks = [];    // labels drawn above bottles: { k, text, color, row }
+const YOU = '#d96a5b', PAR = '#d98a2b';
+function setBar(text, matched) {
+  const bar = document.getElementById('replayBar');
+  document.getElementById('replayText').textContent = text;
+  bar.classList.toggle('matched', !!matched);
+}
 function updateReplayBar() {
-  if (replay) document.getElementById('replayText').textContent = `Par solution · ${replay.idx} / ${replay.moves.length}`;
+  if (!replay) return;
+  const n = replay.moves.length;
+  if (replay.idx < replay.k) setBar(`✓ Your pours match par · ${replay.idx}/${n}`, true);
+  else setBar(`Par route · ${replay.idx}/${n}`, false);
 }
 function startReplay() {
-  if (!lastWin || !S || S.level !== lastWin.level || busy) return;
-  let moves = S.parMoves;
-  if (!moves) { const r = astar(JSON.parse(S.initial), S.cap, 120000, 1) || hintPath(JSON.parse(S.initial), S.cap); moves = r && r.moves; }
-  if (!moves || !moves.length) { toast('Par solution not available'); return; }
-  S.jars = JSON.parse(S.initial);
-  replay = { moves, idx: 0 };
-  resetView(); layout(); requestRender();
+  if (!lastWin || !S || S.level !== lastWin.level || busy || replay) return;
   document.getElementById('winOverlay').hidden = true;
   document.getElementById('replayBar').hidden = false;
   document.body.classList.add('replaying');
+  setBar('Finding the closest par route…', false);
+  replay = { pending: true };
+  const msg = { id: roundId(), type: 'closest', jars: JSON.parse(S.initial), cap: S.cap, log: S.log || [] };
+  if (parWorker) parWorker.postMessage(msg);
+  else setTimeout(() => onClosest({ id: msg.id, result: closestPar(msg.jars, msg.cap, msg.log) }), 30);
+}
+function onClosest(d) {
+  if (!replay || !replay.pending || !S || d.id !== roundId()) return;
+  let r = d.result;
+  if (!r && S.parMoves) r = { k: 0, moves: S.parMoves, deviation: (S.log || [])[0] || null };
+  if (!r) { endReplay(); toast('Par solution not available'); return; }
+  S.jars = JSON.parse(S.initial);
+  replay = { moves: r.moves, idx: 0, k: r.k, deviation: r.deviation, shownDev: false };
+  resetView(); layout(); requestRender();
   updateReplayBar();
-  setTimeout(replayStep, 600);
+  setTimeout(replayStep, 700);
 }
 function replayStep() {
-  if (!replay) return;
-  if (replay.idx >= replay.moves.length) { setTimeout(endReplay, 1200); return; }
-  const [i, j] = replay.moves[replay.idx];
-  const r = replay;
+  if (!replay || replay.pending) return;
+  const rp = replay;
+  if (rp.idx >= rp.moves.length) { marks = []; setTimeout(endReplay, 1400); return; }
+  const [i, j] = rp.moves[rp.idx];
+  const live = () => replay === rp;
+  // Where the player left par: show their pour, then par's.
+  if (rp.idx === rp.k && !rp.shownDev) {
+    rp.shownDev = true;
+    // let the previous bottle settle before labelling
+    if (rp.k && !rp.settled) { rp.settled = true; setTimeout(() => { if (live()) { rp.shownDev = false; replayStep(); } }, 700); return; }
+    const dv = rp.deviation, n = S.jars.length;
+    marks = [];
+    if (dv && dv[0] < n && dv[1] < n) {
+      marks.push({ k: dv[0], text: 'You: from', color: YOU }, { k: dv[1], text: 'You: to', color: YOU, row: dv[1] === dv[0] ? 1 : 0 });
+      setBar(`Par differs at pour ${rp.k + 1}`, false);
+    } else setBar(`Par differs at pour ${rp.k + 1}`, false);
+    requestRender();
+    setTimeout(() => {
+      if (!live()) return;
+      marks = [{ k: i, text: 'Par: from', color: PAR }, { k: j, text: 'Par: to', color: PAR }];
+      requestRender();
+      setTimeout(() => { if (live()) { marks = []; updateReplayBar(); replayStep(); } }, 1600);
+    }, 2200);
+    return;
+  }
+  const fast = rp.idx < rp.k;
   setTimeout(() => {
-    if (replay !== r) return;
+    if (!live()) return;
     selected = i; Sound.tap(S.jars[i].length / S.cap, 0.6); requestRender();
-    setTimeout(() => { if (replay === r) startPour(i, j); }, 650);
-  }, 450);
+    setTimeout(() => { if (live()) startPour(i, j, fast ? 0.5 : 1); }, fast ? 300 : 650);
+  }, fast ? 150 : 450);
 }
 function endReplay() {
   if (!replay) return;
-  replay = null;
+  replay = null; marks = [];
   selected = -1;
   document.getElementById('replayBar').hidden = true;
   document.body.classList.remove('replaying');
@@ -1152,6 +1208,7 @@ $('undoBtn').onclick = () => {
   Sound.init();
   if (busy || !S.history.length) return;
   S.jars = JSON.parse(S.history.pop());
+  if (S.log) S.log.pop();
   S.moves = Math.max(0, S.moves - 1); S.undos++;
   lids = S.jars.map(j => (isComplete(j, S.cap) ? -1 : 0));
   selected = -1; hint = null;
@@ -1162,7 +1219,7 @@ $('restartBtn').onclick = () => {
   if (busy) return;
   let jars = JSON.parse(S.initial);
   if (S.extraUsed) jars.push([]);
-  S.jars = jars; S.history = []; S.moves = 0;
+  S.jars = jars; S.history = []; S.log = []; S.moves = 0;
   resetView(); saveCurrent(); updateHud(); requestRender();
   toast('Restarted');
 };

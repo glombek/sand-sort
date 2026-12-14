@@ -91,10 +91,11 @@ button.secondary[hidden] { display: none; }
 button.secondary + button.secondary { margin-top: 10px; }
 #replayBar {
   position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 15;
-  display: flex; align-items: center; gap: 14px; padding: 8px 8px 8px 20px; border-radius: 999px;
-  background: rgba(20, 28, 40, .88); box-shadow: 0 8px 24px rgba(0,0,0,.35); font-weight: 700; white-space: nowrap;
+  display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 18px; border-radius: 999px; font-size: 15px;
+  max-width: calc(100vw - 24px); background: rgba(20, 28, 40, .88); box-shadow: 0 8px 24px rgba(0,0,0,.35); font-weight: 700; white-space: nowrap;
 }
 #replayBar[hidden] { display: none; }
+#replayBar.matched { background: rgba(20, 95, 88, .92); }
 #replayBar button {
   border: 0; border-radius: 999px; height: 40px; padding: 0 18px; font: inherit; font-weight: 800; cursor: pointer;
   color: #fff; background: linear-gradient(180deg, #f6a64a, #e07a2a);

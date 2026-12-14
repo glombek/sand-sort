@@ -150,3 +150,42 @@ function computePar(jars, cap) {
 function hintPath(jars, cap) {
   return astar(jars, cap, 25000, 1.5) || astar(jars, cap, 40000, 3) || solve(jars, cap, 60000);
 }
+
+// Apply a pour in place using the game's rules. Returns false if not allowed.
+function applyPour(s, i, j, cap) {
+  const a = s[i], b = s[j];
+  if (!a || !b || i === j || !a.length || b.length >= cap) return false;
+  const top = a[a.length - 1];
+  if (b.length && b[b.length - 1] !== top) return false;
+  let run = 0;
+  for (let q = a.length - 1; q >= 0 && a[q] === top; q--) run++;
+  for (let n = Math.min(run, cap - b.length); n > 0; n--) b.push(a.pop());
+  return true;
+}
+
+// The par solution closest to the player's pours: the longest prefix of the
+// player's pours that can still be finished in par, followed by an optimal finish.
+// f(k) = k + (fewest pours from the state after k of the player's pours) never
+// decreases, so the prefixes that keep par form one block: binary search it.
+function closestPar(jars, cap, log) {
+  const n0 = jars.length;
+  const states = [jars.map(j => j.slice())], used = [];
+  for (const [i, j] of log || []) {
+    if (i >= n0 || j >= n0) break; // the extra jar isn't part of par
+    const s = states[states.length - 1].map(x => x.slice());
+    if (!applyPour(s, i, j, cap)) break;
+    states.push(s); used.push([i, j]);
+  }
+  const rest = k => astar(states[k], cap, 150000, 1);
+  const r0 = rest(0);
+  if (!r0) return null;
+  const par = r0.moves.length;
+  let lo = 1, hi = used.length, bestK = 0, bestRest = r0.moves;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const r = rest(mid);
+    if (r && mid + r.moves.length === par) { bestK = mid; bestRest = r.moves; lo = mid + 1; }
+    else hi = mid - 1;
+  }
+  return { k: bestK, par, moves: used.slice(0, bestK).concat(bestRest), deviation: (log || [])[bestK] || null };
+}
