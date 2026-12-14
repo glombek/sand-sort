@@ -2,24 +2,47 @@
 'use strict';
 
 // ---------------------------------------------------------------- palette
+// Calm, colour-blind aware palette (based on Paul Tol's muted / light schemes).
+// Neighbouring indices differ strongly in lightness as well as hue; early levels
+// only use the first few, which are the most distinct.
 const PALETTE = [
-  '#e8473d', // ruby
-  '#f59a2c', // amber
-  '#f7d23e', // sun
-  '#5dba49', // leaf
-  '#25b3a5', // teal
-  '#3f8fe0', // sky
-  '#8a5cd6', // violet
-  '#ef6fae', // rose
-  '#8c5a3a', // cocoa
-  '#f4f0e4', // snow
-  '#3d3b45', // coal
-  '#bde24a', // lime
+  '#3b3486', // indigo   (dark)
+  '#e3cf7e', // sand     (light)
+  '#cc6677', // rose     (mid)
+  '#4fae9e', // teal     (mid)
+  '#f4efe6', // cream    (very light)
+  '#882255', // wine     (dark)
+  '#9fd3ef', // sky      (light)
+  '#1d7a3e', // pine     (dark)
+  '#ee9a72', // apricot  (mid-light)
+  '#a65aa0', // orchid   (mid)
+  '#a3a33f', // olive    (mid)
+  '#45444d', // slate    (very dark)
 ];
+// Optional symbols drawn on each layer (menu → Colour-blind symbols).
+const SYMBOLS = ['circle', 'triangle', 'square', 'diamond', 'plus', 'ring', 'star', 'cross', 'hex', 'dots', 'chevron', 'bar'];
+
+// Sand-art bottle shapes. f(t) = half-width (fraction of max) of the body from
+// bottom (t=0) to top (t=1); neck = neck width as a fraction of the bottle width.
+const SHAPES = {
+  tube:      { neck: 0.66, f: () => 0.82 },
+  flask:     { neck: 0.5,  f: t => 1 - 0.45 * t * t },
+  urn:       { neck: 0.52, f: t => 0.78 + 0.22 * Math.sin(t * Math.PI * 2 - Math.PI / 2) },
+  hourglass: { neck: 0.56, f: t => 0.64 + 0.36 * Math.abs(Math.cos(Math.PI * t)) },
+  onion:     { neck: 0.46, f: t => Math.max(0.55, 0.6 + 0.4 * Math.sin(Math.PI * Math.min(1, t * 1.25))) },
+  gourd:     { neck: 0.5,  f: t => 0.79 + 0.21 * Math.cos(t * Math.PI * 3) },
+};
+const SHAPE_NAMES = Object.keys(SHAPES);
+function shapeFor(level) {
+  const r = mulberry32(level * 131 + 5)();
+  let i = Math.floor(r * SHAPE_NAMES.length);
+  if (level > 1 && i === Math.floor(mulberry32((level - 1) * 131 + 5)() * SHAPE_NAMES.length)) i = (i + 1) % SHAPE_NAMES.length;
+  return SHAPE_NAMES[i];
+}
 
 // ---------------------------------------------------------------- storage
 const STORE_KEY = 'sandsort.v1';
-const defaults = { level: 1, rating: 1, solved: 0, sound: true, vibe: true, current: null };
+const defaults = { level: 1, rating: 1, solved: 0, sound: true, vibe: true, symbols: false, current: null };
 let save = Object.assign({}, defaults);
 try { Object.assign(save, JSON.parse(localStorage.getItem(STORE_KEY) || '{}')); } catch (e) { /* ignore */ }
 function persist() { try { localStorage.setItem(STORE_KEY, JSON.stringify(save)); } catch (e) { /* ignore */ } }
@@ -38,6 +61,8 @@ function mulberry32(a) {
 // The difficulty score is a rating that grows as you solve rounds (faster when you
 // solve cleanly, slower when you lean on hints or the extra jar). Every round is
 // generated from it on the fly.
+// There is no upper limit: past difficulty ~80 every round uses the top settings
+// (12 colours, 6-unit bottles, hardest layout of the candidates) and levels keep coming.
 function paramsFor(score) {
   const d = Math.max(1, Math.floor(score));
   let colors, cap;
@@ -50,57 +75,6 @@ function paramsFor(score) {
 }
 function diffName(d) {
   return d < 6 ? 'Easy' : d < 15 ? 'Medium' : d < 30 ? 'Hard' : d < 60 ? 'Expert' : 'Master';
-}
-
-// ---------------------------------------------------------------- solver
-// Depth-first search with state de-duplication. Returns {moves, nodes} or null.
-function solve(jars, cap, maxNodes = 40000) {
-  const start = jars.map(j => j.map(c => String.fromCharCode(97 + c)).join(''));
-  const seen = new Set();
-  const path = [];
-  let nodes = 0;
-  const won = s => s.every(j => j.length === 0 || (j.length === cap && /^(.)\1*$/.test(j)));
-  function dfs(s) {
-    if (won(s)) return true;
-    if (++nodes > maxNodes) return false;
-    const key = s.slice().sort().join('|');
-    if (seen.has(key)) return false;
-    seen.add(key);
-    const firstEmpty = s.findIndex(x => x.length === 0);
-    const moves = [];
-    for (let i = 0; i < s.length; i++) {
-      const a = s[i];
-      if (!a.length) continue;
-      const top = a[a.length - 1];
-      let run = 1;
-      while (run < a.length && a[a.length - 1 - run] === top) run++;
-      const uniform = run === a.length;
-      if (uniform && a.length === cap) continue;
-      for (let j = 0; j < s.length; j++) {
-        if (i === j) continue;
-        const b = s[j];
-        if (b.length >= cap) continue;
-        if (b.length === 0) { if (uniform || j !== firstEmpty) continue; }
-        else if (b[b.length - 1] !== top) continue;
-        const amt = Math.min(run, cap - b.length);
-        let pri = b.length === 0 ? 0 : (amt === run ? 3 : 1);
-        if (b.length && /^(.)\1*$/.test(b)) pri += 1;
-        moves.push([pri, i, j, amt, top]);
-      }
-    }
-    moves.sort((x, y) => y[0] - x[0]);
-    for (const [, i, j, amt, top] of moves) {
-      const ns = s.slice();
-      ns[i] = s[i].slice(0, s[i].length - amt);
-      ns[j] = s[j] + top.repeat(amt);
-      path.push([i, j]);
-      if (dfs(ns)) return true;
-      path.pop();
-      if (nodes > maxNodes) return false;
-    }
-    return false;
-  }
-  return dfs(start) ? { moves: path.slice(), nodes } : null;
 }
 
 // ---------------------------------------------------------------- generator
@@ -138,11 +112,51 @@ let S = null; // { level, d, cap, jars, history, moves, extraUsed, hints, undos 
 
 function newRound() {
   const g = generate(save.level, save.rating);
-  S = { level: save.level, d: g.d, cap: g.cap, jars: g.jars, initial: JSON.stringify(g.jars),
-        history: [], moves: 0, extraUsed: false, hints: 0, undos: 0 };
+  S = { level: save.level, d: g.d, cap: g.cap, shape: shapeFor(save.level), jars: g.jars, initial: JSON.stringify(g.jars),
+        history: [], moves: 0, extraUsed: false, hints: 0, undos: 0, par: null, parExact: false, elapsed: 0 };
+  tStart = performance.now();
   saveCurrent();
+  requestPar();
 }
-function saveCurrent() { save.current = S; persist(); }
+function saveCurrent() {
+  if (S && !S.won && !document.hidden) { S.elapsed = playTime(); tStart = performance.now(); }
+  save.current = S; persist();
+}
+
+// ---------------------------------------------------------------- timer
+let tStart = performance.now();
+function playTime() {
+  if (!S) return 0;
+  if (S.won || document.hidden) return S.elapsed || 0;
+  return (S.elapsed || 0) + (performance.now() - tStart);
+}
+function fmtTime(ms) {
+  const t = Math.floor(ms / 1000), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, sec = t % 60;
+  return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(sec).padStart(2, '0');
+}
+
+// ---------------------------------------------------------------- par (worker)
+let parWorker = null;
+try {
+  parWorker = new Worker('par-worker.js');
+  parWorker.onmessage = e => onPar(e.data);
+  parWorker.onerror = () => { parWorker = null; };
+} catch (e) { parWorker = null; }
+const roundId = () => S.level + ':' + S.initial;
+function requestPar() {
+  if (!S || S.par != null) return;
+  const msg = { id: roundId(), jars: JSON.parse(S.initial), cap: S.cap };
+  if (parWorker) parWorker.postMessage(msg);
+  else setTimeout(() => onPar(Object.assign({ id: msg.id }, computePar(msg.jars, msg.cap))), 50);
+}
+function onPar(r) {
+  if (!S || r.id !== roundId() || r.par == null) return;
+  S.par = r.par; S.parExact = r.exact;
+  save.current = S; persist();
+  updateHud();
+  if (!document.getElementById('winOverlay').hidden) renderWin();
+}
+
 
 const topOf = j => j[j.length - 1];
 function runOf(j) { let r = 0; const t = topOf(j); for (let k = j.length - 1; k >= 0 && j[k] === t; k--) r++; return r; }
@@ -167,102 +181,137 @@ function hasMoves() {
 
 // ---------------------------------------------------------------- audio
 const Sound = (() => {
-  let ctx = null, grainBuf = null, hissBuf = null, master = null;
+  let ctx = null, grainBuf = null, pinkBuf = null, master = null, verb = null;
   function init() {
     if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     ctx = new AC();
-    master = ctx.createGain(); master.gain.value = 0.9;
-    const comp = ctx.createDynamicsCompressor();
-    master.connect(comp); comp.connect(ctx.destination);
     const sr = ctx.sampleRate;
-    // Granular buffer: thousands of tiny decaying clicks = grains of sand hitting each other.
+    const comp = ctx.createDynamicsCompressor();
+    comp.connect(ctx.destination);
+    master = ctx.createGain(); master.gain.value = 0.8; master.connect(comp);
+    // Small soft room reverb, generated (no files).
+    verb = ctx.createConvolver();
+    const irLen = Math.floor(sr * 1.4);
+    const ir = ctx.createBuffer(2, irLen, sr);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = ir.getChannelData(ch);
+      for (let i = 0; i < irLen; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / irLen, 3.2) * 0.5;
+    }
+    verb.buffer = ir;
+    const wet = ctx.createGain(); wet.gain.value = 0.32;
+    verb.connect(wet); wet.connect(comp);
+    // Pink noise: the smooth "shhh" body of flowing sand.
+    const plen = sr * 3;
+    pinkBuf = ctx.createBuffer(2, plen, sr);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = pinkBuf.getChannelData(ch);
+      let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+      for (let i = 0; i < plen; i++) {
+        const w = Math.random() * 2 - 1;
+        b0 = 0.99886 * b0 + w * 0.0555179; b1 = 0.99332 * b1 + w * 0.0750759;
+        b2 = 0.969 * b2 + w * 0.153852; b3 = 0.8665 * b3 + w * 0.3104856;
+        b4 = 0.55 * b4 + w * 0.5329522; b5 = -0.7616 * b5 - w * 0.016898;
+        d[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.11; b6 = w * 0.115926;
+      }
+    }
+    // Granular layer: thousands of tiny soft ticks = individual grains.
     const len = sr * 2;
     grainBuf = ctx.createBuffer(2, len, sr);
     for (let ch = 0; ch < 2; ch++) {
       const d = grainBuf.getChannelData(ch);
-      const grains = 9000;
-      for (let g = 0; g < grains; g++) {
+      for (let g = 0; g < 7000; g++) {
         const pos = Math.floor(Math.random() * len);
-        const amp = Math.pow(Math.random(), 2.2) * 0.9;
-        const decay = 20 + Math.random() * 90; // samples
-        const glen = Math.floor(decay * 5);
-        const sign = Math.random() < 0.5 ? -1 : 1;
-        for (let s = 0; s < glen && pos + s < len; s++) {
-          d[pos + s] += sign * amp * Math.exp(-s / decay) * (Math.random() * 2 - 1);
-        }
+        const amp = Math.pow(Math.random(), 2.5) * 0.7;
+        const decay = 15 + Math.random() * 60;
+        for (let s = 0; s < decay * 5 && pos + s < len; s++) d[pos + s] += amp * Math.exp(-s / decay) * (Math.random() * 2 - 1);
       }
     }
-    // Soft hiss bed.
-    hissBuf = ctx.createBuffer(1, sr, sr);
-    const h = hissBuf.getChannelData(0);
-    let last = 0;
-    for (let i = 0; i < h.length; i++) { last = last * 0.6 + (Math.random() * 2 - 1) * 0.4; h[i] = last; }
   }
   const on = () => save.sound && ctx;
-
-  // Sand pour: granular crackle through a filter that rises as the target jar fills.
+  function out(node, dry = 1, wet = 1) {
+    const d = ctx.createGain(); d.gain.value = dry; node.connect(d); d.connect(master);
+    const w = ctx.createGain(); w.gain.value = wet; node.connect(w); w.connect(verb);
+  }
+  function env(g, t, end, peak, attack = 0.14, release = 0.35) {
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + attack);
+    g.gain.setValueAtTime(peak, Math.max(t + attack, end - 0.05));
+    g.gain.exponentialRampToValueAtTime(0.0001, end + release);
+  }
+  function lfo(freq, depth, param, t, stop) {
+    const o = ctx.createOscillator(); o.frequency.value = freq;
+    const g = ctx.createGain(); g.gain.value = depth;
+    o.connect(g); g.connect(param); o.start(t); o.stop(stop);
+  }
+  // Flowing sand: a pink-noise stream with a gentle flutter, soft grains on top,
+  // and a low "landing" bed whose pitch rises as the jar fills.
   function pour(duration, fillFrom, fillTo) {
     if (!on()) return;
-    const t = ctx.currentTime;
-    const end = t + duration;
-    const src = ctx.createBufferSource(); src.buffer = grainBuf; src.loop = true;
-    src.playbackRate.value = 0.9 + Math.random() * 0.2;
-    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.7;
-    bp.frequency.setValueAtTime(1600 + fillFrom * 2600, t);
-    bp.frequency.linearRampToValueAtTime(1600 + fillTo * 2600, end);
-    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 350;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.85, t + 0.09);
-    g.gain.setValueAtTime(0.85, end - 0.12);
-    g.gain.exponentialRampToValueAtTime(0.0001, end + 0.18);
-    src.connect(bp); bp.connect(hp); hp.connect(g); g.connect(master);
-    src.start(t, Math.random() * 1.5); src.stop(end + 0.25);
-
-    const hs = ctx.createBufferSource(); hs.buffer = hissBuf; hs.loop = true;
-    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900;
-    const hg = ctx.createGain();
-    hg.gain.setValueAtTime(0.0001, t);
-    hg.gain.exponentialRampToValueAtTime(0.18, t + 0.12);
-    hg.gain.exponentialRampToValueAtTime(0.0001, end + 0.2);
-    hs.connect(lp); lp.connect(hg); hg.connect(master);
-    hs.start(t); hs.stop(end + 0.25);
+    const t = ctx.currentTime + 0.01, end = t + duration, stop = end + 0.5;
+    // stream
+    const ns = ctx.createBufferSource(); ns.buffer = pinkBuf; ns.loop = true;
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.6;
+    bp.frequency.setValueAtTime(900 + fillFrom * 900, t);
+    bp.frequency.linearRampToValueAtTime(1100 + fillTo * 1300, end);
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5200;
+    const sg = ctx.createGain();
+    env(sg, t, end, 0.55);
+    const flutter = ctx.createGain(); flutter.gain.value = 1;
+    lfo(6.5 + Math.random() * 2, 0.12, flutter.gain, t, stop);
+    lfo(13 + Math.random() * 3, 0.07, flutter.gain, t, stop);
+    ns.connect(bp); bp.connect(lp); lp.connect(flutter); flutter.connect(sg); out(sg, 1, 0.6);
+    ns.start(t, Math.random() * 2); ns.stop(stop);
+    // grains
+    const gs = ctx.createBufferSource(); gs.buffer = grainBuf; gs.loop = true;
+    gs.playbackRate.value = 0.85 + Math.random() * 0.2;
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 2200;
+    const gg = ctx.createGain(); env(gg, t, end, 0.22, 0.1, 0.25);
+    gs.connect(hp); hp.connect(gg); out(gg, 1, 0.4);
+    gs.start(t, Math.random()); gs.stop(stop);
+    // landing bed
+    const ls = ctx.createBufferSource(); ls.buffer = pinkBuf; ls.loop = true;
+    const llp = ctx.createBiquadFilter(); llp.type = 'lowpass'; llp.Q.value = 2;
+    llp.frequency.setValueAtTime(220 + fillFrom * 250, t);
+    llp.frequency.linearRampToValueAtTime(260 + fillTo * 420, end);
+    const lg = ctx.createGain(); env(lg, t + 0.06, end, 0.5, 0.2, 0.4);
+    ls.connect(llp); llp.connect(lg); out(lg, 1, 0.2);
+    ls.start(t, Math.random() * 2); ls.stop(stop);
   }
-  function tone(freq, when, dur, vol, type = 'sine') {
+  function tone(freq, when, dur, vol, type = 'sine', wet = 0.8) {
     const t = ctx.currentTime + when;
     const o = ctx.createOscillator(); o.type = type; o.frequency.value = freq;
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.05);
+    o.connect(g); out(g, 1, wet); o.start(t); o.stop(t + dur + 0.05);
   }
-  // Glassy tink when picking a jar up.
   function tink(pitch = 1) {
     if (!on()) return;
-    tone(2350 * pitch, 0, 0.18, 0.07); tone(3520 * pitch, 0, 0.12, 0.035); tone(5800 * pitch, 0, 0.06, 0.02);
+    tone(1760 * pitch, 0, 0.25, 0.05); tone(2640 * pitch, 0, 0.16, 0.025); tone(4400 * pitch, 0, 0.08, 0.012);
   }
   function thud() {
     if (!on()) return;
     const t = ctx.currentTime;
-    const o = ctx.createOscillator(); o.frequency.setValueAtTime(160, t); o.frequency.exponentialRampToValueAtTime(60, t + 0.12);
-    const g = ctx.createGain(); g.gain.setValueAtTime(0.25, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
+    const o = ctx.createOscillator(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(55, t + 0.14);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.14, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
     o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.2);
   }
   function complete() {
     if (!on()) return;
-    [1046.5, 1318.5, 1568, 2093].forEach((f, i) => { tone(f, i * 0.07, 0.9, 0.08); tone(f * 2.01, i * 0.07, 0.4, 0.02); });
+    [783.99, 987.77, 1174.66, 1567.98].forEach((f, i) => { tone(f, i * 0.085, 1.4, 0.06); tone(f * 2, i * 0.085, 0.6, 0.012); });
   }
   function win() {
     if (!on()) return;
-    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5, 1568, 2093];
-    notes.forEach((f, i) => { tone(f, i * 0.09, 1.2, 0.07); tone(f * 1.5, i * 0.09 + 0.02, 0.8, 0.025, 'triangle'); });
+    [392, 493.88, 587.33, 783.99, 987.77, 1174.66, 1567.98].forEach((f, i) => {
+      tone(f, i * 0.11, 1.8, 0.055); tone(f * 1.5, i * 0.11 + 0.03, 1.0, 0.018, 'triangle');
+    });
   }
   function buzz() {
     if (!on()) return;
-    tone(180, 0, 0.12, 0.06, 'triangle'); tone(150, 0.06, 0.14, 0.05, 'triangle');
+    tone(196, 0, 0.14, 0.05, 'triangle', 0.2); tone(174.6, 0.07, 0.16, 0.045, 'triangle', 0.2);
   }
   return { init, pour, tink, thud, complete, win, buzz };
 })();
@@ -347,19 +396,19 @@ function drawBackground() {
 
 // ---------------------------------------------------------------- layout
 let L = []; // per jar: { x, y, w, h, u }
-let JW = 40, UH = 30, JH = 160;
+let JW = 40, UH = 30, JH = 160, NECKH = 25;
 function layout() {
   const n = S.jars.length, cap = S.cap;
   let rows = n <= 5 ? 1 : n <= 12 ? 2 : 3;
   if (W > H * 1.3 && n <= 9) rows = 1;
   const perRow = Math.ceil(n / rows);
   const cellW = (W - 16) / perRow;
-  let w = Math.min(72, cellW * 0.64);
+  let w = Math.min(76, cellW * 0.7);
   const rowAvail = (H - 20) / rows;
   const lift = () => w * 0.55;
-  let u = Math.min(w * 0.85, (rowAvail * 0.9 - w * 0.45 - lift()) / cap);
+  let u = Math.min(w * 0.85, (rowAvail * 0.9 - w * 0.75 - lift()) / cap);
   if (u < w * 0.6) w = Math.max(24, u / 0.6);
-  JW = w; UH = u; JH = w * 0.4 + cap * u + w * 0.12;
+  JW = w; UH = u; NECKH = w * 0.62; JH = NECKH + cap * u + 3;
   const rowH = JH + lift() + 18;
   const top = (H - rows * rowH) / 2 + lift() + 6;
   L = [];
@@ -403,16 +452,79 @@ function resetView() {
 const ease = t => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
 const wave = (x, k) => Math.sin(x * 0.31 + k * 1.7) * 1.3 + Math.sin(x * 0.11 + k * 0.9) * 1.1;
 
-function jarPath(g, x, y, w, h) {
-  const r = w * 0.42;
+// Right-hand half-widths of the bottle outline, from the mouth (y=0) to the bottom.
+const outlineCache = new Map();
+function outline(shape, w, h) {
+  const key = shape + '|' + w.toFixed(2) + '|' + h.toFixed(2);
+  let pts = outlineCache.get(key);
+  if (pts) return pts;
+  if (outlineCache.size > 64) outlineCache.clear();
+  const sh = SHAPES[shape] || SHAPES.tube;
+  const nw = w * sh.neck / 2, bodyTop = NECKH, shoulder = bodyTop - w * 0.24;
+  const bodyH = h - bodyTop;
+  const topHW = sh.f(1) * w / 2;
+  pts = [[nw, 0], [nw, shoulder]];
+  for (let i = 1; i <= 8; i++) {
+    const s = i / 8;
+    pts.push([(1 - s) * (1 - s) * nw + 2 * (1 - s) * s * topHW + s * s * topHW, shoulder + (bodyTop - shoulder) * s * s]);
+  }
+  const rb = Math.min(bodyH * 0.45, w * 0.34);
+  const ys = [];
+  for (let i = 1; i <= 40; i++) ys.push(bodyTop + (bodyH - rb) * i / 40);
+  for (let i = 1; i <= 14; i++) ys.push(h - rb + rb * i / 14);
+  for (const y of ys) {
+    const yb = h - y;
+    const round = yb < rb ? Math.sqrt(Math.max(0, 1 - Math.pow(1 - yb / rb, 2))) : 1;
+    pts.push([sh.f(Math.min(1, yb / bodyH)) * w / 2 * round, y]);
+  }
+  outlineCache.set(key, pts);
+  return pts;
+}
+// Bottle path in local coords (top-left at 0,0). open=true leaves the mouth open (for stroking).
+function bottlePath(g, shape, w, h, inset = 0, open = false) {
+  const pts = outline(shape, w, h), cx = w / 2;
   g.beginPath();
-  g.moveTo(x, y);
-  g.lineTo(x, y + h - r);
-  g.quadraticCurveTo(x, y + h, x + r, y + h);
-  g.lineTo(x + w - r, y + h);
-  g.quadraticCurveTo(x + w, y + h, x + w, y + h - r);
-  g.lineTo(x + w, y);
+  if (open) {
+    for (let i = 0; i < pts.length; i++) { const [hx, y] = pts[i]; g[i ? 'lineTo' : 'moveTo'](cx - hx, y); }
+    for (let i = pts.length - 1; i >= 0; i--) { const [hx, y] = pts[i]; g.lineTo(cx + hx, y); }
+    return;
+  }
+  for (let i = 0; i < pts.length; i++) {
+    const [hx, y] = pts[i];
+    g[i ? 'lineTo' : 'moveTo'](cx + Math.max(0, hx - inset), Math.min(y, h - inset));
+  }
+  for (let i = pts.length - 1; i >= 0; i--) {
+    const [hx, y] = pts[i];
+    g.lineTo(cx - Math.max(0, hx - inset), Math.min(y, h - inset));
+  }
   g.closePath();
+}
+function luminance(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+}
+function drawSymbol(g, c, x, y, r) {
+  const light = luminance(PALETTE[c]) > 0.6;
+  g.save();
+  g.translate(x, y);
+  g.fillStyle = g.strokeStyle = light ? 'rgba(45,35,35,0.6)' : 'rgba(255,255,255,0.8)';
+  g.lineWidth = Math.max(1.5, r * 0.32); g.lineCap = g.lineJoin = 'round';
+  const poly = (n, rot, rr = r) => { g.beginPath(); for (let i = 0; i < n; i++) { const a = rot + i * Math.PI * 2 / n; g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } g.closePath(); };
+  switch (SYMBOLS[c]) {
+    case 'circle': g.beginPath(); g.arc(0, 0, r * 0.75, 0, 6.283); g.fill(); break;
+    case 'triangle': poly(3, -Math.PI / 2); g.fill(); break;
+    case 'square': g.fillRect(-r * 0.68, -r * 0.68, r * 1.36, r * 1.36); break;
+    case 'diamond': poly(4, 0); g.fill(); break;
+    case 'plus': g.beginPath(); g.moveTo(-r, 0); g.lineTo(r, 0); g.moveTo(0, -r); g.lineTo(0, r); g.stroke(); break;
+    case 'ring': g.beginPath(); g.arc(0, 0, r * 0.7, 0, 6.283); g.stroke(); break;
+    case 'star': g.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r; g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } g.closePath(); g.fill(); break;
+    case 'cross': g.beginPath(); g.moveTo(-r * 0.7, -r * 0.7); g.lineTo(r * 0.7, r * 0.7); g.moveTo(r * 0.7, -r * 0.7); g.lineTo(-r * 0.7, r * 0.7); g.stroke(); break;
+    case 'hex': poly(6, 0, r * 0.85); g.stroke(); break;
+    case 'dots': g.beginPath(); g.arc(-r * 0.5, 0, r * 0.36, 0, 6.283); g.arc(r * 0.5, 0, r * 0.36, 0, 6.283); g.fill(); break;
+    case 'chevron': g.beginPath(); g.moveTo(-r * 0.8, r * 0.4); g.lineTo(0, -r * 0.45); g.lineTo(r * 0.8, r * 0.4); g.stroke(); break;
+    case 'bar': g.beginPath(); g.moveTo(-r * 0.85, 0); g.lineTo(r * 0.85, 0); g.stroke(); break;
+  }
+  g.restore();
 }
 
 // Build display segments [{c, h}] (h in units) for jar k, including pour-in-progress fractions.
@@ -443,108 +555,108 @@ function segmentsFor(k) {
   return { segs, mound };
 }
 
-// Draw a jar with its top-left at (x,y) in the current transform.
+// Draw bottle k with its top-left at (x,y). Everything is drawn in the bottle's own
+// coordinate system so the sand texture travels and tilts with the glass.
 function drawJar(k, x, y, w, h, now, highlight, noShadow) {
   const { segs, mound } = segmentsFor(k);
-  const u = UH;
-  // shadow
-  if (!noShadow) {
+  const u = UH, shape = S.shape, sh = SHAPES[shape] || SHAPES.tube;
   ctx.save();
-  ctx.fillStyle = 'rgba(90,35,5,0.18)';
-  ctx.beginPath(); ctx.ellipse(x + w / 2, y + h + 6, w * 0.62, w * 0.12, 0, 0, 6.283); ctx.fill();
-  ctx.restore();
+  ctx.translate(x, y);
+  if (!noShadow) {
+    ctx.fillStyle = 'rgba(90,35,5,0.16)';
+    ctx.beginPath(); ctx.ellipse(w / 2, h + 5, w * 0.52 * Math.max(0.55, sh.f(0.1)), w * 0.11, 0, 0, 6.283); ctx.fill();
   }
-
-  // glass body back
-  jarPath(ctx, x, y, w, h);
-  const glass = ctx.createLinearGradient(x, 0, x + w, 0);
-  glass.addColorStop(0, 'rgba(255,255,255,0.20)');
-  glass.addColorStop(0.5, 'rgba(255,255,255,0.08)');
-  glass.addColorStop(1, 'rgba(255,255,255,0.24)');
+  // glass back
+  bottlePath(ctx, shape, w, h);
+  const glass = ctx.createLinearGradient(0, 0, w, 0);
+  glass.addColorStop(0, 'rgba(255,255,255,0.22)');
+  glass.addColorStop(0.5, 'rgba(255,255,255,0.07)');
+  glass.addColorStop(1, 'rgba(255,255,255,0.25)');
   ctx.fillStyle = glass; ctx.fill();
 
   // sand
   ctx.save();
-  jarPath(ctx, x + 2.5, y, w - 5, h - 2.5);
+  bottlePath(ctx, shape, w, h, 2.5);
   ctx.clip();
-  const bottom = y + h - 2.5;
+  const bottom = h - 2.5;
   let level = 0;
+  const topEdge = (xx, y1, s, isTop) => {
+    let yy = y1 + wave(xx, s + 1);
+    if (isTop) { const t = (xx / w) * 2 - 1; yy -= (1 - t * t) * (2 + mound * u); }
+    return yy;
+  };
   for (let s = 0; s < segs.length; s++) {
     const seg = segs[s];
     const y0 = bottom - level * u;
     const y1 = bottom - (level + seg.h) * u;
     const isTop = s === segs.length - 1;
     ctx.beginPath();
-    // bottom edge (wavy boundary with layer below, flat at jar bottom)
     for (let xx = 0; xx <= w; xx += 3) {
       const yy = s === 0 ? y0 + 4 : y0 + wave(xx, s);
-      if (xx === 0) ctx.moveTo(x + xx, yy); else ctx.lineTo(x + xx, yy);
+      if (xx === 0) ctx.moveTo(xx, yy); else ctx.lineTo(xx, yy);
     }
-    // top edge
-    for (let xx = w; xx >= 0; xx -= 3) {
-      let yy = y1 + wave(xx, s + 1);
-      if (isTop) {
-        const t = (xx / w) * 2 - 1;
-        yy -= (1 - t * t) * (2 + mound * u);
-      }
-      ctx.lineTo(x + xx, yy);
-    }
+    for (let xx = w; xx >= 0; xx -= 3) ctx.lineTo(xx, topEdge(xx, y1, s, isTop));
     ctx.closePath();
-    ctx.save();
-    ctx.translate(x * 0.0, 0);
     ctx.fillStyle = patterns[seg.c];
     ctx.fill();
-    ctx.restore();
-    // lighter crest on each layer's top
-    ctx.strokeStyle = shade(PALETTE[seg.c], 0.28);
-    ctx.globalAlpha = 0.55; ctx.lineWidth = 1.2;
+    ctx.strokeStyle = shade(PALETTE[seg.c], 0.3);
+    ctx.globalAlpha = 0.5; ctx.lineWidth = 1.2;
     ctx.beginPath();
-    for (let xx = 0; xx <= w; xx += 3) {
-      let yy = y1 + wave(xx, s + 1) + 1;
-      if (isTop) { const t = (xx / w) * 2 - 1; yy -= (1 - t * t) * (2 + mound * u); }
-      if (xx === 0) ctx.moveTo(x + xx, yy); else ctx.lineTo(x + xx, yy);
-    }
+    for (let xx = 0; xx <= w; xx += 3) { const yy = topEdge(xx, y1, s, isTop) + 1; if (xx === 0) ctx.moveTo(xx, yy); else ctx.lineTo(xx, yy); }
     ctx.stroke(); ctx.globalAlpha = 1;
+    if (save.symbols) {
+      for (let n = 0; n < Math.floor(seg.h + 0.001); n++) drawSymbol(ctx, seg.c, w / 2, bottom - (level + n + 0.5) * u, Math.min(u, w) * 0.2);
+    }
     level += seg.h;
   }
-  // inner shading (curvature)
-  const sh = ctx.createLinearGradient(x, 0, x + w, 0);
-  sh.addColorStop(0, 'rgba(60,20,0,0.28)'); sh.addColorStop(0.25, 'rgba(60,20,0,0)');
-  sh.addColorStop(0.7, 'rgba(60,20,0,0)'); sh.addColorStop(1, 'rgba(60,20,0,0.32)');
-  ctx.fillStyle = sh; ctx.fillRect(x, y, w, h);
+  const shd = ctx.createLinearGradient(0, 0, w, 0);
+  shd.addColorStop(0, 'rgba(60,20,0,0.3)'); shd.addColorStop(0.28, 'rgba(60,20,0,0)');
+  shd.addColorStop(0.7, 'rgba(60,20,0,0)'); shd.addColorStop(1, 'rgba(60,20,0,0.34)');
+  ctx.fillStyle = shd; ctx.fillRect(0, 0, w, h);
   ctx.restore();
 
-  // glass outline + highlights
-  jarPath(ctx, x, y, w, h);
-  ctx.lineWidth = 2.4;
-  ctx.strokeStyle = highlight ? 'rgba(255,255,240,0.98)' : 'rgba(255,255,255,0.75)';
+  // glass outline
+  bottlePath(ctx, shape, w, h, 0, true);
+  ctx.lineWidth = 2.4; ctx.lineJoin = 'round';
+  ctx.strokeStyle = highlight ? 'rgba(255,255,240,0.98)' : 'rgba(255,255,255,0.78)';
   if (highlight) { ctx.shadowColor = 'rgba(255,250,200,0.9)'; ctx.shadowBlur = 14; }
   ctx.stroke();
   ctx.shadowBlur = 0;
-  ctx.fillStyle = 'rgba(255,255,255,0.45)';
-  ctx.beginPath(); ctx.roundRect(x + w * 0.14, y + w * 0.35, w * 0.09, h - w * 0.9, w * 0.05); ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,0.18)';
-  ctx.beginPath(); ctx.roundRect(x + w * 0.74, y + w * 0.4, w * 0.05, h * 0.35, w * 0.03); ctx.fill();
-  // rim
-  ctx.fillStyle = 'rgba(255,255,255,0.55)';
-  ctx.beginPath(); ctx.roundRect(x - 3, y - 4, w + 6, 7, 3.5); ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 1; ctx.stroke();
+  // curved reflections following the glass
+  const pts = outline(shape, w, h);
+  const reflect = (k2, from, to, alpha, lw) => {
+    ctx.beginPath(); let started = false;
+    for (const [hx, yy] of pts) {
+      if (yy < from || yy > to) continue;
+      const px = w / 2 + hx * k2;
+      if (started) ctx.lineTo(px, yy); else { ctx.moveTo(px, yy); started = true; }
+    }
+    ctx.strokeStyle = `rgba(255,255,255,${alpha})`; ctx.lineWidth = lw; ctx.lineCap = 'round'; ctx.stroke();
+  };
+  reflect(-0.66, NECKH + 6, h - Math.min(w * 0.38, h * 0.2), 0.42, w * 0.075);
+  reflect(0.72, NECKH + h * 0.12, NECKH + h * 0.42, 0.18, w * 0.04);
+  // neck rim
+  const nw = w * sh.neck;
+  ctx.fillStyle = 'rgba(255,255,255,0.6)';
+  ctx.beginPath(); ctx.roundRect((w - nw) / 2 - 3, -4, nw + 6, 7, 3.5); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 1; ctx.stroke();
 
-  // cork lid when complete
+  // cork when complete
   if (lids[k]) {
     const t = lids[k] < 0 ? 1 : Math.min(1, (now - lids[k]) / 380);
     const drop = (1 - ease(t)) * -40;
-    const lw = w * 0.86, lh = w * 0.42;
-    const lx = x + (w - lw) / 2, ly = y - lh * 0.55 + drop;
+    const lw = nw * 0.92, lh = w * 0.4;
+    const lx = (w - lw) / 2, ly = -lh * 0.55 + drop;
     ctx.globalAlpha = Math.min(1, t * 2);
     const cg = ctx.createLinearGradient(0, ly, 0, ly + lh);
     cg.addColorStop(0, '#d9a066'); cg.addColorStop(1, '#a8703d');
     ctx.fillStyle = cg;
-    ctx.beginPath(); ctx.roundRect(lx, ly, lw, lh, lh * 0.3); ctx.fill();
+    ctx.beginPath(); ctx.roundRect(lx, ly, lw, lh, Math.min(lw, lh) * 0.3); ctx.fill();
     ctx.fillStyle = 'rgba(90,50,20,0.35)';
-    for (let i = 0; i < 6; i++) ctx.fillRect(lx + ((i * 37) % 100) / 100 * lw * 0.9 + 2, ly + ((i * 53) % 100) / 100 * lh * 0.7 + 2, 2, 2);
+    for (let i = 0; i < 6; i++) ctx.fillRect(lx + ((i * 37) % 100) / 100 * lw * 0.85 + 2, ly + ((i * 53) % 100) / 100 * lh * 0.7 + 2, 2, 2);
     ctx.globalAlpha = 1;
   }
+  ctx.restore();
 }
 
 // Position of the source jar during a pour, in world coords.
@@ -553,7 +665,7 @@ function pourPose(a, now) {
   const home = { x: src.x + src.w / 2, y: src.y - lifts[a.i] * src.w * 0.55, ang: 0 };
   const side = dst.x + dst.w / 2 < W / 2 ? 1 : -1; // body extends towards the roomier side
   const ang = -side * (Math.PI / 2 + 0.22);
-  const lipLocal = -side * src.w / 2; // lip that ends lowest
+  const lipLocal = -side * src.w * (SHAPES[S.shape] || SHAPES.tube).neck / 2; // lip that ends lowest
   const ox = lipLocal * Math.cos(ang), oy = lipLocal * Math.sin(ang);
   const target = { x: dst.x + dst.w / 2 - ox + side * 2, y: dst.y - 22 - oy, ang };
   let t = 0;
@@ -645,13 +757,16 @@ function draw(now) {
     const sw = JW * 0.16 * Math.min(1, anim.p * 8) * fade;
     if (sw > 0.3) {
       ctx.save();
-      ctx.fillStyle = patterns[anim.c];
+      const pat = patterns[anim.c];
+      if (pat.setTransform) pat.setTransform(new DOMMatrix().translate(0, (now * 0.35) % 128));
+      ctx.fillStyle = pat;
       ctx.beginPath();
       ctx.moveTo(pose.lip.x - sw / 2, pose.lip.y);
       ctx.lineTo(pose.lip.x + sw / 2, pose.lip.y);
       ctx.lineTo(pose.lip.x + sw * 0.35, sy);
       ctx.lineTo(pose.lip.x - sw * 0.35, sy);
       ctx.closePath(); ctx.fill();
+      if (pat.setTransform) pat.setTransform(new DOMMatrix());
       ctx.restore();
     }
   }
@@ -685,7 +800,7 @@ function emitGrains(now) {
   const shades = grainShades[anim.c];
   for (let n = 0; n < 7; n++) {
     particles.push({
-      x: pose.lip.x + (Math.random() - 0.5) * JW * 0.22,
+      x: pose.lip.x + (Math.random() - 0.5) * JW * 0.16,
       y: pose.lip.y + Math.random() * 4,
       vx: (Math.random() - 0.5) * 0.9,
       vy: Math.random() * 1.5,
@@ -749,23 +864,95 @@ function afterMove() {
   requestRender();
 }
 
+const PRAISE = ['Perfect pour!', 'Not a grain wasted!', 'Sand master!', 'Flawless flow!', 'Pure zen!'];
 function onWin() {
+  S.elapsed = playTime(); S.won = true;
+  const perfect = S.par != null && S.moves <= S.par;
   Sound.win(); vibrate([20, 60, 20, 60, 40]);
-  for (let k = 0; k < S.jars.length; k++) if (S.jars[k].length) burst(k);
+  for (let k = 0; k < S.jars.length; k++) if (S.jars[k].length) { burst(k); if (perfect) burst(k); }
   requestRender();
   let delta = 1;
   if (!S.hints && !S.extraUsed && !S.undos) delta += 0.5;
+  if (perfect) delta += 0.25;
   delta -= S.hints * 0.3 + (S.extraUsed ? 0.4 : 0) + Math.min(0.3, S.undos * 0.05);
-  delta = Math.max(0.25, Math.min(1.5, delta));
+  delta = Math.max(0.25, Math.min(1.75, delta));
   save.rating = Math.round((save.rating + delta) * 100) / 100;
   save.solved++;
   save.level = S.level + 1;
   save.current = null;
+  if (perfect) save.perfect = (save.perfect || 0) + 1;
   persist();
-  document.getElementById('winText').textContent = `Level ${S.level} solved in ${S.moves} moves`;
-  const clean = !S.hints && !S.extraUsed && !S.undos;
-  document.getElementById('winSub').textContent = clean ? 'Flawless! Difficulty rising faster.' : `Next difficulty: ${Math.floor(save.rating)}`;
+  lastWin = { level: S.level, moves: S.moves, d: S.d, time: S.elapsed, clean: !S.hints && !S.extraUsed && !S.undos,
+              praise: PRAISE[Math.floor(Math.random() * PRAISE.length)] };
+  renderWin();
   setTimeout(() => { document.getElementById('winOverlay').hidden = false; }, 700);
+}
+// Par result for the last win: { perfect, over, par } (par may still be computing).
+function parResult() {
+  if (!lastWin) return null;
+  const par = S && S.level === lastWin.level ? S.par : lastWin.par;
+  if (par == null) return { par: null };
+  lastWin.par = par;
+  return { par, perfect: lastWin.moves <= par, over: Math.max(0, lastWin.moves - par) };
+}
+function renderWin() {
+  if (!lastWin) return;
+  const pr = parResult();
+  document.getElementById('winText').textContent = `Level ${lastWin.level} · ${lastWin.moves} pours · ${fmtTime(lastWin.time)}`;
+  let sub;
+  if (!pr.par) sub = 'Working out par…';
+  else if (pr.perfect) sub = `✨ ${lastWin.praise} Minimum pours — par ${pr.par}.`;
+  else sub = `+${pr.over} over par (par ${pr.par})`;
+  if (pr.par && !pr.perfect && lastWin.clean) sub += ' · no hints or undos!';
+  document.getElementById('winSub').textContent = sub;
+  document.querySelector('#winOverlay h2').textContent = pr.par && pr.perfect ? 'Perfect!' : 'Sorted!';
+}
+
+// ---------------------------------------------------------------- share
+let lastWin = null;
+function shareCard() {
+  return new Promise(resolve => {
+    const c = document.createElement('canvas');
+    c.width = 1080; c.height = 1350;
+    const g = c.getContext('2d');
+    const cover = Math.max(c.width / bg.width, c.height / bg.height);
+    g.drawImage(bg, (c.width - bg.width * cover) / 2, (c.height - bg.height * cover) / 2, bg.width * cover, bg.height * cover);
+    const fit = Math.min(1000 / board.width, 930 / board.height);
+    g.drawImage(board, (c.width - board.width * fit) / 2, 290 + (930 - board.height * fit) / 2, board.width * fit, board.height * fit);
+    g.textAlign = 'center'; g.fillStyle = '#fffaf0';
+    g.shadowColor = 'rgba(90,40,10,0.4)'; g.shadowBlur = 16;
+    g.font = '800 92px system-ui, sans-serif'; g.fillText('Sand Sort', 540, 130);
+    g.font = '700 48px system-ui, sans-serif';
+    const pr = parResult();
+    g.fillText(`Level ${lastWin.level} · ${lastWin.moves} pours · ${fmtTime(lastWin.time)}`, 540, 205);
+    g.font = '700 42px system-ui, sans-serif';
+    g.fillText(!pr.par ? '' : pr.perfect ? `✨ Perfect — par ${pr.par}` : `+${pr.over} over par (par ${pr.par})`, 540, 265);
+    g.font = '600 38px system-ui, sans-serif'; g.fillText(shareUrl().replace(/^https?:\/\//, '').replace(/\/$/, ''), 540, 1300);
+    c.toBlob(b => resolve(b), 'image/png');
+  });
+}
+const shareUrl = () => location.origin + location.pathname.replace(/index\.html$/, '');
+async function shareResult() {
+  if (!lastWin) return;
+  const pr = parResult();
+  const parTxt = !pr.par ? '' : pr.perfect ? ` ✨ Perfect — par ${pr.par}!` : ` (+${pr.over} over par ${pr.par})`;
+  const text = `🏜️ Sand Sort · Level ${lastWin.level}: ${lastWin.moves} pours in ${fmtTime(lastWin.time)}${parTxt}`;
+  const url = shareUrl();
+  try {
+    const blob = await shareCard();
+    const file = blob && new File([blob], `sand-sort-level-${lastWin.level}.png`, { type: 'image/png' });
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], text: `${text} ${url}`, title: 'Sand Sort' });
+      return;
+    }
+    if (navigator.share) { await navigator.share({ title: 'Sand Sort', text, url }); return; }
+    await navigator.clipboard.writeText(`${text} ${url}`);
+    toast('Copied to clipboard');
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+    try { await navigator.clipboard.writeText(`${text} ${url}`); toast('Copied to clipboard'); }
+    catch (e2) { toast('Sharing not available'); }
+  }
 }
 
 // ---------------------------------------------------------------- input
@@ -804,9 +991,12 @@ function updateHud() {
   $('levelLbl').textContent = `Level ${S.level}`;
   $('diffLbl').textContent = `${diffName(S.d)} · difficulty ${S.d}`;
   $('movesLbl').textContent = S.moves;
+  $('parLbl').textContent = S.par != null ? `pours · par ${S.par}` : 'pours';
+  $('timeLbl').textContent = fmtTime(playTime());
   $('undoBtn').disabled = !S.history.length;
   $('jarBtn').disabled = S.extraUsed;
 }
+setInterval(() => { if (S && !S.won) $('timeLbl').textContent = fmtTime(playTime()); }, 500);
 let toastTimer = 0;
 function toast(msg) {
   const t = $('toast'); t.textContent = msg; t.classList.add('show');
@@ -834,7 +1024,7 @@ $('restartBtn').onclick = () => {
 $('hintBtn').onclick = () => {
   Sound.init();
   if (busy) return;
-  const sol = solve(S.jars, S.cap, 60000);
+  const sol = hintPath(S.jars, S.cap);
   if (!sol || !sol.moves.length) { toast(sol ? 'Already solved!' : 'No solution from here — try undo'); return; }
   const [i, j] = sol.moves[0];
   S.hints++; saveCurrent();
@@ -852,6 +1042,7 @@ $('jarBtn').onclick = () => {
   layout(); saveCurrent(); updateHud(); requestRender();
   Sound.tink(0.9);
 };
+$('shareBtn').onclick = () => { Sound.init(); Sound.tink(1.1); shareResult(); };
 $('nextBtn').onclick = () => {
   Sound.init();
   $('winOverlay').hidden = true;
@@ -859,17 +1050,18 @@ $('nextBtn').onclick = () => {
 };
 $('menuBtn').onclick = () => {
   Sound.init();
-  $('soundChk').checked = save.sound; $('vibeChk').checked = save.vibe;
-  $('stats').innerHTML = `<div><b>${save.solved}</b>solved</div><div><b>${S.level}</b>level</div><div><b>${Math.floor(save.rating)}</b>difficulty</div>`;
+  $('soundChk').checked = save.sound; $('symChk').checked = save.symbols; $('vibeChk').checked = save.vibe;
+  $('stats').innerHTML = `<div><b>${save.solved}</b>solved</div><div><b>${save.perfect || 0}</b>perfect</div><div><b>${S.level}</b>level</div><div><b>${Math.floor(save.rating)}</b>difficulty</div>`;
   $('menuOverlay').hidden = false;
 };
 $('closeMenuBtn').onclick = () => { $('menuOverlay').hidden = true; };
 $('soundChk').onchange = e => { save.sound = e.target.checked; persist(); };
+$('symChk').onchange = e => { save.symbols = e.target.checked; persist(); requestRender(); };
 $('vibeChk').onchange = e => { save.vibe = e.target.checked; persist(); };
 $('resetBtn').onclick = () => {
   if (!confirm('Reset all progress? This cannot be undone.')) return;
-  const { sound, vibe } = save;
-  save = Object.assign({}, defaults, { sound, vibe });
+  const { sound, vibe, symbols } = save;
+  save = Object.assign({}, defaults, { sound, vibe, symbols });
   persist();
   $('menuOverlay').hidden = true;
   startRound();
@@ -885,6 +1077,10 @@ function boot() {
   const cur = save.current;
   if (cur && cur.level === save.level && Array.isArray(cur.jars)) {
     S = cur;
+    if (!S.shape) S.shape = shapeFor(S.level);
+    if (S.elapsed == null) S.elapsed = 0;
+    tStart = performance.now();
+    requestPar();
     resetView();
   } else {
     newRound(); resetView();
@@ -892,5 +1088,9 @@ function boot() {
   resize(); updateHud();
 }
 window.addEventListener('resize', resize);
-document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); });
+document.addEventListener('visibilitychange', () => {
+  if (!S || S.won) return;
+  if (document.hidden) { S.elapsed = (S.elapsed || 0) + (performance.now() - tStart); save.current = S; persist(); }
+  else tStart = performance.now();
+});
 boot();

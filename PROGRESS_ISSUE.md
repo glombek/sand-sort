@@ -12,7 +12,18 @@
 - [x] PWA: manifest, cache-first service worker, icons (including maskable), works offline
 - [x] Headless test: one level solved end to end, no console errors
 
+- [x] Colour-blind friendly, calm palette (Paul Tol based, lightness-separated) + optional symbols on each layer
+- [x] Sand-art bottles: 6 shapes (urn, flask, hourglass, onion, gourd, tube), shape changes every level
+- [x] Sand texture moves and tilts with the glass; the falling stream's texture scrolls
+- [x] Flowing sand sound: pink-noise stream with flutter, soft grains, low landing rumble, soft reverb
+- [x] Share on the win screen: image card (Web Share API), falls back to text, then clipboard
+- [x] Par: fewest pours from an A* search in a Web Worker (exact on nearly every level), "+N over par", extra praise for perfect solves
+- [x] Play timer (pauses in background); time and par included in sharing
+- [x] No upper limit: past ~difficulty 80 every round uses the top settings, endlessly
+- [x] Custom domain CNAME sandsort.joe.gl
+
 ## To do
 - [ ] Turn on GitHub Pages (Settings → Pages → main / root)
 - [ ] Test on real iOS and Android devices (install to home screen, sound, vibration)
-- [ ] Ideas: colour-blind symbols, hidden "mystery" layers at high difficulty, daily puzzle
+- [ ] Cloudflare DNS: CNAME sandsort → glombek.github.io (DNS only), then Enforce HTTPS
+- [ ] Ideas: hidden "mystery" layers at high difficulty, daily puzzle

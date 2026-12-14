@@ -25,8 +25,9 @@
     <div class="title">
       <div id="levelLbl">Level 1</div>
       <div id="diffLbl">Difficulty 1</div>
+      <div id="timeLbl">0:00</div>
     </div>
-    <div class="moves"><span id="movesLbl">0</span><small>moves</small></div>
+    <div class="moves"><span id="movesLbl">0</span><small id="parLbl">pours</small></div>
   </header>
 
   <canvas id="board"></canvas>
@@ -45,6 +46,7 @@
     <h2>Sorted!</h2>
     <p id="winText">Level complete</p>
     <p class="sub" id="winSub"></p>
+    <button class="secondary" id="shareBtn"><svg viewBox="0 0 24 24"><path d="M12 3v13"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>Share</button>
     <button class="primary" id="nextBtn">Next level</button>
   </div>
 </div>
@@ -54,6 +56,7 @@
     <h2>Sand Sort</h2>
     <div class="stats" id="stats"></div>
     <label class="toggle"><input type="checkbox" id="soundChk"><span>Sound</span></label>
+    <label class="toggle"><input type="checkbox" id="symChk"><span>Colour-blind symbols</span></label>
     <label class="toggle"><input type="checkbox" id="vibeChk"><span>Vibration</span></label>
     <p class="howto">Tap a jar, then tap another to pour. Sand only lands on the same colour or in an empty jar. Fill every jar with a single colour.</p>
     <button class="danger" id="resetBtn">Reset progress</button>
@@ -63,6 +66,7 @@
 
 <div id="toast"></div>
 
+<script src="solver.js"></script>
 <script src="game.js"></script>
 <script>
 if ('serviceWorker' in navigator) {
