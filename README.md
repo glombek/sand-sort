@@ -1,5 +1,7 @@
 # Sand Sort
 
+Play at https://sandsort.joe.gl
+
 An offline mobile puzzle game (PWA): sort the coloured sand so that each jar holds a single colour.
 
 - **Play:** tap a jar, then tap another to pour. Sand only lands on the same colour or in an empty jar.
