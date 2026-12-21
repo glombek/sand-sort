@@ -1052,9 +1052,9 @@ function onWin() {
   save.current = null;
   }
   persist();
-  // Help types used, e.g. "hint, undo"; time is whole minutes to keep the values few.
-  const help = [S.hints && 'hint', S.undos && 'undo', S.extraUsed && 'extra jar'].filter(Boolean).join(', ') || 'none';
-  const result = { pours: S.moves, score: S.moves + penaltyOf(S), help, perfect: perfect ? 'yes' : 'no', time: `${Math.floor(S.elapsed / 60000)} min` };
+  // Time is whole minutes to keep the values few.
+  const result = { pours: S.moves, score: S.moves + penaltyOf(S), hints: S.hints, undos: S.undos, 'extra jar': S.extraUsed ? 'yes' : 'no',
+                   perfect: perfect ? 'yes' : 'no', time: `${Math.floor(S.elapsed / 60000)} min` };
   if (S.daily) track('Daily challenge complete', Object.assign({ streak: save.daily.streak }, result));
   else if (S.friend) track('Friend challenge complete', Object.assign({ result: !S.friend.m ? 'no score' : result.score < S.friend.m ? 'beat' : result.score === S.friend.m ? 'tied' : 'lost' }, result));
   else track('Level reached', Object.assign({ level: save.level, difficulty: Math.floor(save.rating) }, result));
