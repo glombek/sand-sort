@@ -8,6 +8,7 @@ An offline mobile puzzle game (PWA): sort the coloured sand so that each jar hol
 - **Generated rounds:** every round is generated on the fly from a *difficulty score*. The score rises as you solve rounds, faster when you solve without hints, undos or the extra jar. A built-in solver checks that every round can be solved and picks a harder or easier layout to match the score. The score also sets the number of colours (3 to 12) and the jar size (4, 5 or 6).
 - **Progress:** level, difficulty score, settings and the round in progress are saved in `localStorage`.
 - **Offline:** a service worker caches every file, and the game can be installed to the home screen.
+- **Analytics:** cookieless [Plausible](https://plausible.io) page views and game events (levels reached, daily and friend challenge results, shares, play limits). No seeds, layouts or device details are sent. Events are dropped while offline.
 - **Sound:** granular sand-pour audio synthesised with Web Audio (no audio files).
 
 ## Colours

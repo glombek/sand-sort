@@ -52,6 +52,12 @@ if ('sound' in save) { if (save.sound === false) { save.sfx = false; save.celebr
 save.daily = Object.assign({ done: '', skipped: '', streak: 0, round: null }, save.daily);
 function persist() { try { localStorage.setItem(STORE_KEY, JSON.stringify(save)); } catch (e) { /* ignore */ } }
 
+// ---------------------------------------------------------------- analytics
+// Cookieless Plausible events. No seeds, layouts or device details are sent.
+function track(name, props) {
+  try { if (window.plausible) window.plausible(name, props ? { props } : undefined); } catch (e) { /* ignore */ }
+}
+
 // ---------------------------------------------------------------- rng
 function mulberry32(a) {
   return function () {
@@ -1046,6 +1052,12 @@ function onWin() {
   save.current = null;
   }
   persist();
+  const result = { pours: S.moves, score: S.moves + penaltyOf(S), help: !S.hints && !S.extraUsed && !S.undos ? 'none' : 'used',
+                   perfect: perfect ? 'yes' : 'no', minutes: Math.floor(S.elapsed / 60000) };
+  if (S.daily) track('Daily challenge complete', Object.assign({ weekday: keyDate(S.daily).toLocaleDateString('en', { weekday: 'long' }), streak: save.daily.streak }, result));
+  else if (S.friend) track('Friend challenge complete', Object.assign({ beat: !S.friend.m ? 'no score' : result.score < S.friend.m ? 'yes' : result.score === S.friend.m ? 'tied' : 'no' }, result));
+  else track('Level reached', Object.assign({ level: save.level, difficulty: Math.floor(save.rating) }, result));
+  if (limitReached()) track('Play limit reached', { kind: save.limit.kind, amount: save.limit.n, per: save.limit.per });
   lastWin = { level: S.level, daily: S.daily, friend: S.friend, seed: seedOf(S), streak: S.daily ? save.daily.streak : 0, moves: S.moves, pen: penaltyOf(S), score: S.moves + penaltyOf(S), hints: S.hints, undos: S.undos, extraUsed: S.extraUsed, d: S.d, time: S.elapsed, clean: !S.hints && !S.extraUsed && !S.undos,
               praise: PRAISE[Math.floor(Math.random() * PRAISE.length)] };
   renderWin();
@@ -1235,20 +1247,23 @@ function shareText(w, url) {
 async function shareResult() {
   if (!lastWin) return;
   const text = shareText(lastWin, challengeUrl(lastWin));
+  const kind = lastWin.daily ? 'daily' : lastWin.friend ? 'friend' : 'level';
+  const shared = method => track('Share', { kind, method });
   try {
     const blob = await shareCard();
     const file = blob && new File([blob], `sand-sort-${lastWin.daily ? 'daily-' + lastWin.daily : 'level-' + lastWin.level}.png`, { type: 'image/png' });
     if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
       await navigator.share({ files: [file], text });
+      shared('image');
       return;
     }
-    if (navigator.share) { await navigator.share({ text }); return; }
+    if (navigator.share) { await navigator.share({ text }); shared('text'); return; }
     await navigator.clipboard.writeText(text);
-    toast('Copied to clipboard');
+    toast('Copied to clipboard'); shared('clipboard');
   } catch (e) {
-    if (e && e.name === 'AbortError') return;
-    try { await navigator.clipboard.writeText(text); toast('Copied to clipboard'); }
-    catch (e2) { toast('Sharing not available'); }
+    if (e && e.name === 'AbortError') { shared('cancelled'); return; }
+    try { await navigator.clipboard.writeText(text); toast('Copied to clipboard'); shared('clipboard'); }
+    catch (e2) { toast('Sharing not available'); shared('unavailable'); }
   }
 }
 
@@ -1357,7 +1372,7 @@ $('jarBtn').onclick = () => {
   Sound.knock(); toast(`Extra jar · +${PENALTY.jar} to your score`);
 };
 $('shareBtn').onclick = () => { Sound.init(); Sound.tap(0.2, 0.7); shareResult(); };
-$('parBtn').onclick = () => { Sound.init(); startReplay(); };
+$('parBtn').onclick = () => { Sound.init(); track('Par replay'); startReplay(); };
 $('replayDone').onclick = () => { Sound.init(); endReplay(); };
 $('nextBtn').onclick = () => {
   if (sideRound()) { Sound.init(); $('winOverlay').hidden = true; backToLevels(); return; }
@@ -1402,7 +1417,7 @@ $('resetBtn').onclick = () => {
   const { sfx, celebrate, volume, vibe, symbols, limit, plays } = save;
   save = Object.assign({}, defaults, { sfx, celebrate, volume, vibe, symbols, limit, plays });
   save.daily = { done: '', skipped: '', streak: 0, round: null };
-  persist();
+  persist(); track('Progress reset');
   $('menuOverlay').hidden = true;
   startRound();
 };
@@ -1491,6 +1506,7 @@ function onLimitChange(e) {
     save.limit = { kind, n: +$('limitN').value, per: $('limitPer').value || 'day' };
   }
   persist(); refreshLimitUi(); updateLock();
+  track('Play limit set', save.limit.kind === 'off' ? { kind: 'off' } : { kind: save.limit.kind, amount: save.limit.n, per: save.limit.per });
 }
 ['limitKind', 'limitN', 'limitPer'].forEach(id => { $(id).onchange = onLimitChange; });
 $('lockMenuBtn').onclick = () => $('menuBtn').onclick();
@@ -1565,9 +1581,9 @@ function startFriend(f) {
   for (const id of ['friendOverlay', 'dailyOverlay', 'winOverlay', 'menuOverlay']) $(id).hidden = true;
   resetView(); layout(); updateHud(); requestRender(); updateLock();
 }
-$('friendPlay').onclick = () => { Sound.init(); startFriend(friendOffer); };
+$('friendPlay').onclick = () => { Sound.init(); track('Friend challenge', { action: 'accepted' }); startFriend(friendOffer); };
 $('friendSkip').onclick = () => {
-  Sound.init();
+  Sound.init(); track('Friend challenge', { action: 'declined' });
   $('friendOverlay').hidden = true;
   if (sideRound()) backToLevels(); else { tStart = performance.now(); updateLock(); }
   offerDaily();
@@ -1628,8 +1644,9 @@ function refreshDailyBtn() {
   b.textContent = done ? 'Daily challenge done ✓' : dailyInProgress(key) ? 'Continue daily challenge' : 'Play daily challenge';
   b.disabled = done || (limitReached() && !dailyInProgress(key));
 }
-$('dailyPlay').onclick = () => { Sound.init(); startDaily(); };
+$('dailyPlay').onclick = () => { Sound.init(); track('Daily challenge', { action: 'played', from: 'prompt' }); startDaily(); };
 $('dailySkip').onclick = () => {
+  track('Daily challenge', { action: 'skipped', from: 'prompt' });
   save.daily.skipped = dayKey(); persist();
   $('dailyOverlay').hidden = true;
   tStart = performance.now(); // the prompt's time doesn't count
@@ -1637,7 +1654,8 @@ $('dailySkip').onclick = () => {
 };
 $('dailyMenuBtn').onclick = () => {
   Sound.init();
-  if (sideRound() && !S.won) { $('menuOverlay').hidden = true; backToLevels(); } else startDaily();
+  if (sideRound() && !S.won) { $('menuOverlay').hidden = true; backToLevels(); }
+  else { track('Daily challenge', { action: 'played', from: 'menu' }); startDaily(); }
 };
 document.addEventListener('visibilitychange', () => { if (!document.hidden && offeredDay !== dayKey()) offerDaily(); });
 ['touchend', 'click', 'keydown'].forEach(ev => window.addEventListener(ev, () => Sound.init(), { passive: true }));
