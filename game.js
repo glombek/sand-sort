@@ -1052,10 +1052,11 @@ function onWin() {
   save.current = null;
   }
   persist();
-  const result = { pours: S.moves, score: S.moves + penaltyOf(S), help: !S.hints && !S.extraUsed && !S.undos ? 'none' : 'used',
-                   perfect: perfect ? 'yes' : 'no', minutes: Math.floor(S.elapsed / 60000) };
-  if (S.daily) track('Daily challenge complete', Object.assign({ weekday: keyDate(S.daily).toLocaleDateString('en', { weekday: 'long' }), streak: save.daily.streak }, result));
-  else if (S.friend) track('Friend challenge complete', Object.assign({ beat: !S.friend.m ? 'no score' : result.score < S.friend.m ? 'yes' : result.score === S.friend.m ? 'tied' : 'no' }, result));
+  // Help types used, e.g. "hint, undo"; time is whole minutes to keep the values few.
+  const help = [S.hints && 'hint', S.undos && 'undo', S.extraUsed && 'extra jar'].filter(Boolean).join(', ') || 'none';
+  const result = { pours: S.moves, score: S.moves + penaltyOf(S), help, perfect: perfect ? 'yes' : 'no', time: `${Math.floor(S.elapsed / 60000)} min` };
+  if (S.daily) track('Daily challenge complete', Object.assign({ streak: save.daily.streak }, result));
+  else if (S.friend) track('Friend challenge complete', Object.assign({ result: !S.friend.m ? 'no score' : result.score < S.friend.m ? 'beat' : result.score === S.friend.m ? 'tied' : 'lost' }, result));
   else track('Level reached', Object.assign({ level: save.level, difficulty: Math.floor(save.rating) }, result));
   if (limitReached()) track('Play limit reached', { kind: save.limit.kind, amount: save.limit.n, per: save.limit.per });
   lastWin = { level: S.level, daily: S.daily, friend: S.friend, seed: seedOf(S), streak: S.daily ? save.daily.streak : 0, moves: S.moves, pen: penaltyOf(S), score: S.moves + penaltyOf(S), hints: S.hints, undos: S.undos, extraUsed: S.extraUsed, d: S.d, time: S.elapsed, clean: !S.hints && !S.extraUsed && !S.undos,
