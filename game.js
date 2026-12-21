@@ -1339,7 +1339,7 @@ $('undoBtn').onclick = () => {
   S.moves = Math.max(0, S.moves - 1); S.undos++;
   lids = S.jars.map(j => (isComplete(j, S.cap) ? -1 : 0));
   selected = -1; hint = null;
-  Sound.tap(0.3, 0.6); saveCurrent(); updateHud(); requestRender();
+  Sound.tap(0.3, 0.6); saveCurrent(); updateHud(); requestRender(); trackHelp('undo');
   toast(`Undo · +${PENALTY.undo} to your score`);
 };
 $('restartBtn').onclick = () => {
@@ -1357,7 +1357,7 @@ $('hintBtn').onclick = () => {
   const sol = hintPath(S.jars, S.cap);
   if (!sol || !sol.moves.length) { toast(sol ? 'Already solved!' : 'No solution from here — try undo'); return; }
   const [i, j] = sol.moves[0];
-  S.hints++; saveCurrent(); updateHud(); toast(`Hint · +${PENALTY.hint} to your score`);
+  S.hints++; saveCurrent(); updateHud(); trackHelp('hint'); toast(`Hint · +${PENALTY.hint} to your score`);
   selected = i; hint = { i, j };
   Sound.tap(0.2, 0.8);
   requestRender();
@@ -1370,8 +1370,9 @@ $('jarBtn').onclick = () => {
   S.history = S.history.map(h => { const a = JSON.parse(h); a.push([]); return JSON.stringify(a); });
   lifts.push(0); shakes.push(0); lids.push(0);
   layout(); saveCurrent(); updateHud(); requestRender();
-  Sound.knock(); toast(`Extra jar · +${PENALTY.jar} to your score`);
+  Sound.knock(); trackHelp('extra jar'); toast(`Extra jar · +${PENALTY.jar} to your score`);
 };
+const trackHelp = type => track('Help used', { type, round: S.daily ? 'daily' : S.friend ? 'friend' : 'level' });
 $('shareBtn').onclick = () => { Sound.init(); Sound.tap(0.2, 0.7); shareResult(); };
 $('parBtn').onclick = () => { Sound.init(); track('Par replay'); startReplay(); };
 $('replayDone').onclick = () => { Sound.init(); endReplay(); };
