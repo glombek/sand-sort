@@ -1371,6 +1371,30 @@ function toast(msg) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
 }
 
+// One reusable "are you sure?" dialog: runs onYes only if the player confirms.
+// As with the menu, the play timer keeps running while it is open.
+let confirmAction = null, confirmFrom = null;
+function askConfirm(title, text, yes, onYes) {
+  confirmAction = onYes; confirmFrom = document.activeElement;
+  $('confirmTitle').textContent = title; $('confirmText').textContent = text; $('confirmYes').textContent = yes;
+  $('confirmOverlay').hidden = false;
+  $('app').inert = true; // keeps keyboard and screen reader inside the dialog
+  $('confirmNo').focus();
+}
+function closeConfirm(ok) {
+  if ($('confirmOverlay').hidden) return;
+  const action = confirmAction;
+  $('confirmOverlay').hidden = true; $('app').inert = false; confirmAction = null;
+  if (confirmFrom) confirmFrom.focus();
+  if (ok) action();
+}
+$('confirmYes').onclick = () => { Sound.init(); closeConfirm(true); };
+$('confirmNo').onclick = () => { Sound.init(); closeConfirm(false); };
+window.addEventListener('keydown', e => { if (e.key === 'Escape') closeConfirm(false); });
+// Leaving the app or opening a friend link cancels, so the daily, lock and friend overlays never stack on it.
+document.addEventListener('visibilitychange', () => { if (document.hidden) closeConfirm(false); });
+window.addEventListener('popstate', () => closeConfirm(false));
+
 $('undoBtn').onclick = () => {
   Sound.init();
   if (busy || !S.history.length) return;
@@ -1384,13 +1408,18 @@ $('undoBtn').onclick = () => {
 };
 $('restartBtn').onclick = () => {
   Sound.init();
-  if (busy) return;
+  if (busy || isWon()) return;
+  if (!S.moves) { restartPuzzle(); return; } // nothing to lose
+  const pen = penaltyOf(S);
+  askConfirm('Restart puzzle?', `This clears your ${plural(S.moves, 'pour')}. ` + (pen ? `The +${pen} for help you've used stays, and the clock keeps running.` : 'The clock keeps running.'), 'Restart', restartPuzzle);
+};
+function restartPuzzle() {
   let jars = JSON.parse(S.initial);
   if (S.extraUsed) jars.push([]);
   S.jars = jars; S.history = []; S.log = []; S.moves = 0;
   resetView(); saveCurrent(); updateHud(); requestRender();
   toast('Restarted');
-};
+}
 $('hintBtn').onclick = () => {
   Sound.init();
   if (busy) return;
@@ -1404,14 +1433,17 @@ $('hintBtn').onclick = () => {
 };
 $('jarBtn').onclick = () => {
   Sound.init();
-  if (busy || S.extraUsed) return;
+  if (busy || S.extraUsed || isWon()) return;
+  askConfirm('Add an extra jar?', `You get one empty jar, but it adds +${PENALTY.jar} to your score. It can't be taken back, even by restarting.`, `Add jar (+${PENALTY.jar})`, addJar);
+};
+function addJar() {
   S.extraUsed = true;
   S.jars.push([]);
   S.history = S.history.map(h => { const a = JSON.parse(h); a.push([]); return JSON.stringify(a); });
   lifts.push(0); shakes.push(0); lids.push(0);
   layout(); saveCurrent(); updateHud(); requestRender();
   Sound.knock(); trackHelp('extra jar'); toast(`Extra jar · +${PENALTY.jar} to your score`);
-};
+}
 const trackHelp = type => track('Help used', { type, round: S.daily ? 'daily' : S.friend ? 'friend' : 'level' });
 $('shareBtn').onclick = () => { Sound.init(); Sound.tap(0.2, 0.7); shareResult(); };
 $('parBtn').onclick = () => { Sound.init(); track('Par replay'); startReplay(); };

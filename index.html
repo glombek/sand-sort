@@ -38,8 +38,8 @@
   <label id="hapticPad" aria-hidden="true"><input type="checkbox" switch tabindex="-1"></label>
 
   <footer>
-    <button class="tool" id="undoBtn"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg><span>Undo</span></button>
     <button class="tool" id="restartBtn"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg><span>Restart</span></button>
+    <button class="tool" id="undoBtn"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg><span>Undo</span></button>
     <button class="tool" id="hintBtn"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V16h8v-1.3A7 7 0 0 0 12 2z"/></svg><span>Hint</span></button>
     <button class="tool" id="jarBtn"><svg viewBox="0 0 24 24"><path d="M7 3v14a5 5 0 0 0 10 0V3"/><path d="M5 3h14"/><path d="M12 9v6M9 12h6"/></svg><span>+ Jar</span></button>
   </footer>
@@ -116,6 +116,15 @@
     <p class="issue"><a id="issueLink" href="https://github.com/glombek/sand-sort/issues/new" target="_blank" rel="noopener">Report a problem or suggest an idea on GitHub</a></p>
     <button class="danger" id="resetBtn">Reset progress</button>
     <button class="primary" id="closeMenuBtn">Continue</button>
+  </div>
+</div>
+
+<div class="overlay" id="confirmOverlay" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmText" hidden>
+  <div class="card">
+    <h2 id="confirmTitle"></h2>
+    <p id="confirmText"></p>
+    <button class="primary" id="confirmYes"></button>
+    <button class="secondary" id="confirmNo">Keep playing</button>
   </div>
 </div>
 
