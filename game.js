@@ -1396,9 +1396,16 @@ window.addEventListener('keydown', e => { if (e.key === 'Escape') closeConfirm(f
 document.addEventListener('visibilitychange', () => { if (document.hidden) closeConfirm(false); });
 window.addEventListener('popstate', () => closeConfirm(false));
 
+// Finish the pour in progress at once, so a button tapped during it isn't ignored.
+function finishPour() {
+  if (!anim || replay) return;
+  if (anim.phase !== 'back') commitPour(performance.now());
+  anim = null; busy = false; afterMove();
+}
 $('undoBtn').onclick = () => {
   Sound.init();
-  if (busy || !S.history.length) return;
+  finishPour();
+  if (busy || !S.history.length || isWon()) return; // a winning pour stands: the win screen is on its way
   S.jars = JSON.parse(S.history.pop());
   if (S.log) S.log.pop();
   S.moves = Math.max(0, S.moves - 1); S.undos++;
@@ -1409,6 +1416,7 @@ $('undoBtn').onclick = () => {
 };
 $('restartBtn').onclick = () => {
   Sound.init();
+  finishPour();
   if (busy || isWon()) return;
   if (!S.moves) { restartPuzzle(); return; } // nothing to lose
   const pen = penaltyOf(S);
@@ -1423,7 +1431,8 @@ function restartPuzzle() {
 }
 $('hintBtn').onclick = () => {
   Sound.init();
-  if (busy) return;
+  finishPour();
+  if (busy || isWon()) return;
   const sol = hintPath(S.jars, S.cap);
   if (!sol || !sol.moves.length) { toast(sol ? 'Already solved!' : 'No solution from here — try undo'); return; }
   const [i, j] = sol.moves[0];
@@ -1434,6 +1443,7 @@ $('hintBtn').onclick = () => {
 };
 $('jarBtn').onclick = () => {
   Sound.init();
+  finishPour();
   if (busy || S.extraUsed || isWon()) return;
   askConfirm('Add an extra jar?', `You get one empty jar, but it adds +${PENALTY.jar} to your score. It can't be taken back, even by restarting.`, `Add jar (+${PENALTY.jar})`, addJar);
 };
@@ -1473,6 +1483,24 @@ $('menuBtn').onclick = () => {
   $('stats').innerHTML = `<div><b>${save.solved}</b>solved</div><div><b>${save.perfect || 0}</b>perfect</div><div><b>${save.level}</b>level</div><div><b>${Math.floor(save.rating)}</b>difficulty</div>`;
   $('menuOverlay').hidden = false;
 };
+// Browsers drop the click when the finger slides a little or another finger is on the
+// screen. Take the touch itself instead, as long as it ends on (or just beside) the button.
+// Cards can scroll, so there a touch that travels is left to the browser.
+document.querySelectorAll('button').forEach(b => {
+  const scrolls = !!b.closest('.card');
+  let taken = -Infinity, from = null;
+  b.addEventListener('touchstart', e => { from = e.changedTouches[0]; }, { passive: true });
+  b.addEventListener('touchend', e => {
+    const t = [...e.changedTouches].find(c => b.contains(c.target)) || e.changedTouches[0], r = b.getBoundingClientRect(), slack = 12;
+    if (t.clientX < r.left - slack || t.clientX > r.right + slack || t.clientY < r.top - slack || t.clientY > r.bottom + slack) return;
+    if (scrolls && (!from || Math.hypot(t.clientX - from.clientX, t.clientY - from.clientY) > slack)) return;
+    if (e.cancelable) e.preventDefault(); // no second, browser-made click
+    taken = performance.now();
+    b.click();
+  });
+  // In case the browser still makes its own click for a touch already taken.
+  b.addEventListener('click', e => { if (e.isTrusted && performance.now() - taken < 500) e.stopImmediatePropagation(); }, true);
+});
 // "Report a problem" opens a new GitHub issue with the current game's seed filled in,
 // so the exact puzzle can be regenerated.
 const ISSUE_URL = 'https://github.com/glombek/sand-sort/issues/new';
@@ -1755,6 +1783,11 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && of
 ['touchend', 'click', 'keydown'].forEach(ev => window.addEventListener(ev, () => Sound.init(), { passive: true }));
 window.addEventListener('pageshow', e => { if (e.persisted) Sound.reset(); });
 window.addEventListener('resize', resize);
+// The board can also change size without a window resize (e.g. iOS safe-area changes).
+if (window.ResizeObserver) new ResizeObserver(() => {
+  const r = board.getBoundingClientRect();
+  if (r.width !== W || r.height !== H) resize();
+}).observe(board);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) Sound.reset();
   if (!S || S.won) return;

@@ -37,6 +37,8 @@ svg { width: 24px; height: 24px; fill: none; stroke: #fffaf0; stroke-width: 2.2;
   -webkit-user-select: none; user-select: none;
 }
 #hapticPad input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; pointer-events: none; }
+/* Keep the buttons above the haptic pad, and don't let a tap turn into a pan or double-tap zoom. */
+header, footer { position: relative; z-index: 3; touch-action: none; }
 #board { flex: 1; width: 100%; min-height: 0; touch-action: none; display: block; }
 footer {
   display: flex; justify-content: center; gap: 10px; padding: 6px 12px 14px;
