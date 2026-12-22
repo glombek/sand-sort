@@ -2,7 +2,7 @@
 'use strict';
 
 // ---------------------------------------------------------------- storage
-const STORE_KEY = 'sandsort.preview';
+const STORE_KEY = 'sandsort.v1';
 const defaults = { level: 1, attempt: 0, rating: 1, solved: 0, sfx: true, celebrate: true, volume: 80, limit: { kind: 'off', n: 0, per: 'day' }, plays: [], vibe: true, symbols: false, current: null };
 let save = Object.assign({}, defaults);
 try { Object.assign(save, JSON.parse(localStorage.getItem(STORE_KEY) || '{}')); } catch (e) { /* ignore */ }
