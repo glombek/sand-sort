@@ -16,6 +16,10 @@ An offline mobile puzzle game (PWA): sort the coloured sand so that each jar hol
 The palette in `game.js` was chosen with `python3 tools/palette.py` (needs numpy). It keeps every pair of colours at least 15.6 CIEDE2000 apart for normal vision and for simulated protanopia, deuteranopia and tritanopia. Re-run it before changing colours.
 
 ## Hosting
-Static files only. Enable GitHub Pages on the `main` branch (root). All paths are relative, so it works from a project subpath.
+Static files only, hosted on GitHub Pages. All paths are relative, so it works from a project subpath. For local development, serve the repository root with any static server, such as `python3 -m http.server`.
 
-When you change any file, bump `CACHE` in `sw.js` so installed copies update.
+Every push to `main` runs `.github/workflows/deploy.yml`, which deploys the files listed in `ASSETS` in `sw.js`. `tools/build.js` names the service worker cache after a hash of those files, so installed copies update without a manual version bump. When you add a file, add it to `ASSETS`. The build fails if a listed file is missing, or if a script or stylesheet in use is not listed.
+
+To see what will be deployed, run `node tools/build.js <empty folder>` (needs Node, no packages).
+
+**One-time setup:** in the repository's **Settings > Pages**, set **Source** to **GitHub Actions**, and check that **Custom domain** is still `sandsort.joe.gl`. GitHub ignores the `CNAME` file for sites deployed this way.
