@@ -1,0 +1,63 @@
+/* Seeded puzzle generator and the difficulty score that drives it. */
+'use strict';
+
+// ---------------------------------------------------------------- rng
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+// ---------------------------------------------------------------- difficulty
+// The difficulty score is a rating that grows as you solve rounds (faster when you
+// solve cleanly, slower when you lean on hints or the extra jar). Every round is
+// generated from it on the fly.
+// There is no upper limit: past difficulty ~80 every round uses the top settings
+// (12 colours, 6-unit bottles, hardest layout of the candidates) and levels keep coming.
+function paramsFor(score) {
+  const d = Math.max(1, Math.floor(score));
+  let colors, cap;
+  if (d < 30) { cap = 4; colors = Math.min(12, 3 + Math.floor((d - 1) / 3)); }
+  else if (d < 60) { cap = 5; colors = Math.min(12, 7 + Math.floor((d - 30) / 4)); }
+  else { cap = 6; colors = Math.min(12, 8 + Math.floor((d - 60) / 5)); }
+  // How hard a candidate to pick among the generated ones (0 = easiest, 1 = hardest).
+  const hardness = Math.min(1, 0.15 + (d - 1) / 35);
+  return { d, colors, cap, empties: 2, hardness };
+}
+function diffName(d) {
+  return d < 6 ? 'Easy' : d < 15 ? 'Medium' : d < 30 ? 'Hard' : d < 60 ? 'Expert' : 'Master';
+}
+
+// ---------------------------------------------------------------- generator
+function generate(level, score, seed) {
+  const p = paramsFor(score);
+  const used = seed != null ? seed : level * 7919 + p.d * 104729 + 17;
+  const rnd = mulberry32(used);
+  const candidates = [];
+  for (let attempt = 0; attempt < 40 && candidates.length < 7; attempt++) {
+    const units = [];
+    for (let c = 0; c < p.colors; c++) for (let k = 0; k < p.cap; k++) units.push(c);
+    for (let i = units.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [units[i], units[j]] = [units[j], units[i]]; }
+    const jars = [];
+    for (let c = 0; c < p.colors; c++) jars.push(units.slice(c * p.cap, (c + 1) * p.cap));
+    // No jar should start finished or nearly finished.
+    if (jars.some(j => j.every(x => x === j[0]))) continue;
+    let pairs = 0;
+    for (const j of jars) for (let k = 1; k < j.length; k++) if (j[k] === j[k - 1]) pairs++;
+    for (let e = 0; e < p.empties; e++) jars.push([]);
+    const sol = solve(jars, p.cap, 25000);
+    if (!sol) continue;
+    // Difficulty metric: search effort + solution length, fewer same-colour neighbours = harder.
+    const metric = Math.log2(sol.nodes + 1) * 4 + sol.moves.length - pairs * 2;
+    candidates.push({ jars, metric });
+  }
+  if (!candidates.length) { // extremely unlikely; fall back to an easier layout
+    return generate(level + 1000, Math.max(1, score - 3), seed != null ? seed + 1000 : undefined);
+  }
+  candidates.sort((a, b) => a.metric - b.metric);
+  const pick = candidates[Math.round(p.hardness * (candidates.length - 1))];
+  return { jars: pick.jars, cap: p.cap, d: p.d, seed: used };
+}

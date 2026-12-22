@@ -3,7 +3,11 @@
 // tools/build.js replaces this name with a hash of the files when the site is deployed.
 const CACHE = 'sandsort-dev';
 const ASSETS = [
-  './', 'index.html', 'style.css', 'game.js', 'solver.js', 'par-worker.js', 'manifest.webmanifest',
+  './', 'index.html', 'style.css', 'solver.js', 'par-worker.js', 'manifest.webmanifest',
+  'js/palette.js', 'js/analytics.js', 'js/generator.js', 'js/state.js', 'js/score.js', 'js/audio.js',
+  'js/canvas.js', 'js/jars.js', 'js/render.js', 'js/ui.js', 'js/input.js', 'js/moves.js',
+  'js/win.js', 'js/replay.js', 'js/share.js', 'js/menu.js', 'js/limit.js', 'js/friend.js',
+  'js/daily.js', 'js/boot.js',
   'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'
 ];
 self.addEventListener('install', e => {

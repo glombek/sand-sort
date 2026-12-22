@@ -134,7 +134,27 @@
 <div id="toast"></div>
 
 <script src="solver.js"></script>
-<script src="game.js"></script>
+<!-- These share top-level names and run in this order. boot.js starts the game, so it stays last. -->
+<script src="js/palette.js"></script>
+<script src="js/analytics.js"></script>
+<script src="js/generator.js"></script>
+<script src="js/state.js"></script>
+<script src="js/score.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/canvas.js"></script>
+<script src="js/jars.js"></script>
+<script src="js/render.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/input.js"></script>
+<script src="js/moves.js"></script>
+<script src="js/win.js"></script>
+<script src="js/replay.js"></script>
+<script src="js/share.js"></script>
+<script src="js/menu.js"></script>
+<script src="js/limit.js"></script>
+<script src="js/friend.js"></script>
+<script src="js/daily.js"></script>
+<script src="js/boot.js"></script>
 <script>
 if ('serviceWorker' in navigator) {
   // Reload once when a new version takes over, so updates appear immediately.

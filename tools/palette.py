@@ -71,7 +71,7 @@ def report(name,hexes):
     print(f"{name}: worst pair dE={W.min():.1f} ({hexes[i]} vs {hexes[j]}); per vision {per}; min vs background {bgd.min():.1f}")
     print(f"   worst dE as colours are added (3..{len(hexes)}): {prefix}")
 import re, pathlib
-CURRENT=re.findall(r"'(#[0-9a-f]{6})'", pathlib.Path(__file__).resolve().parent.parent.joinpath('game.js').read_text().split('const PALETTE = [')[1].split('];')[0])
+CURRENT=re.findall(r"'(#[0-9a-f]{6})'", pathlib.Path(__file__).resolve().parent.parent.joinpath('js/palette.js').read_text().split('const PALETTE = [')[1].split('];')[0])
 report('current',CURRENT)
 # --- candidate pool: calm (moderate chroma), in gamut, visible on the dark background
 pool=[]
