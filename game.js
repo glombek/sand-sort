@@ -44,7 +44,7 @@ function shapeFor(level) {
 
 // ---------------------------------------------------------------- storage
 const STORE_KEY = 'sandsort.v1';
-const defaults = { level: 1, rating: 1, solved: 0, sfx: true, celebrate: true, volume: 80, limit: { kind: 'off', n: 0, per: 'day' }, plays: [], vibe: true, symbols: false, current: null };
+const defaults = { level: 1, attempt: 0, rating: 1, solved: 0, sfx: true, celebrate: true, volume: 80, limit: { kind: 'off', n: 0, per: 'day' }, plays: [], vibe: true, symbols: false, current: null };
 let save = Object.assign({}, defaults);
 try { Object.assign(save, JSON.parse(localStorage.getItem(STORE_KEY) || '{}')); } catch (e) { /* ignore */ }
 // Older saves had one 'sound' switch: carry it over to both new switches.
@@ -123,7 +123,10 @@ function generate(level, score, seed) {
 let S = null; // { level, d, cap, jars, history, moves, extraUsed, hints, undos }
 
 function newRound() {
-  const g = generate(save.level, save.rating);
+  // Each further puzzle on the same level gets its own seed (kept to 32 bits for friend links).
+  const n = save.attempt || 0;
+  const seed = n ? (save.level * 7919 + paramsFor(save.rating).d * 104729 + 17 + n * 15485863) >>> 0 : undefined;
+  const g = generate(save.level, save.rating, seed);
   S = { level: save.level, seed: g.seed, d: g.d, cap: g.cap, shape: shapeFor(save.level), jars: g.jars, initial: JSON.stringify(g.jars),
         history: [], log: [], moves: 0, extraUsed: false, hints: 0, undos: 0, par: null, parExact: false, elapsed: 0 };
   tStart = performance.now();
@@ -1072,7 +1075,7 @@ function onWin() {
 const resultProps = perfect => ({ pours: S.moves, score: S.moves + penaltyOf(S), hints: S.hints, undos: S.undos, 'extra jar': S.extraUsed ? 'yes' : 'no',
   perfect: perfect ? 'yes' : 'no', time: `${Math.floor(S.elapsed / 60000)} min` });
 // Decides once, as soon as par is known, whether the level just solved is passed:
-// moves on to the next level, or keeps this one to try again.
+// moves on to the next level, or stays on this one for another go.
 function settleLevel() {
   if (sideRound() || lastWin.passed != null) return;
   if (S.par == null && !S.parUnknown) return; // still working out par
@@ -1090,7 +1093,7 @@ function settleLevel() {
     delta -= S.hints * 0.3 + (S.extraUsed ? 0.4 : 0) + Math.min(0.3, S.undos * 0.05);
     delta = Math.max(0.25, Math.min(1.75, delta));
     save.rating = Math.round((save.rating + delta) * 100) / 100;
-    save.level = S.level + 1;
+    save.level = S.level + 1; save.attempt = 0;
     save.solved++;
     save.current = null;
     track('Level reached', Object.assign({ level: save.level, difficulty: Math.floor(save.rating) }, props));
@@ -1418,11 +1421,11 @@ $('nextBtn').onclick = () => {
   if (limitReached()) { updateLock(); return; }
   if (!lastWin || lastWin.passed == null) return; // par still being worked out
   Sound.init();
-  if (!lastWin.passed) { repeatLevel(); return; }
+  if (!lastWin.passed) save.attempt = (save.attempt || 0) + 1; // same level, new puzzle
   $('winOverlay').hidden = true;
   startRound();
 };
-function repeatLevel() {
+function retryPuzzle() {
   if (sideRound() || !lastWin || lastWin.passed == null) return;
   if (limitReached()) { updateLock(); return; }
   $('winOverlay').hidden = true;
@@ -1430,7 +1433,7 @@ function repeatLevel() {
   tStart = performance.now(); saveCurrent();
   resetView(); layout(); updateHud(); requestRender(); updateLock();
 }
-$('retryBtn').onclick = () => { Sound.init(); repeatLevel(); };
+$('retryBtn').onclick = () => { Sound.init(); retryPuzzle(); };
 $('menuBtn').onclick = () => {
   Sound.init();
   $('issueLink').href = issueLink(); refreshDailyBtn(); refreshLimitUi(); $('volRange').value = save.volume ?? 80; $('sfxChk').checked = save.sfx; $('celebChk').checked = save.celebrate; $('symChk').checked = save.symbols; $('vibeChk').checked = save.vibe;
@@ -1520,9 +1523,9 @@ function updateLock() {
   const daily = sideRound();
   const passed = lastWin ? lastWin.passed : true, pr = parResult();
   nb.disabled = !daily && (locked || passed == null);
-  nb.textContent = daily ? 'Back to levels' : locked ? `Next round at ${fmtClock(periodEnd(save.limit.per))}` : passed === false ? 'Try again' : 'Next level';
-  // Passed but not perfect: repeating is optional. Not passed: the main button repeats.
-  $('retryBtn').hidden = daily || locked || !passed || !pr || !pr.par || pr.perfect;
+  nb.textContent = daily ? 'Back to levels' : locked ? `Next round at ${fmtClock(periodEnd(save.limit.per))}` : passed == null ? 'Working out par…' : passed ? 'Level up!' : 'New puzzle';
+  // Anything short of perfect can be retried on the same puzzle.
+  $('retryBtn').hidden = daily || locked || passed == null || !pr || !pr.par || pr.perfect;
   $('winMenuBtn').hidden = !locked;
   if (!$('menuOverlay').hidden) refreshLimitUi();
 }
