@@ -1047,7 +1047,8 @@ function onWin() {
   Sound.win(); vibrate(20);
   for (let k = 0; k < S.jars.length; k++) if (S.jars[k].length) { burst(k); if (perfect) burst(k); }
   requestRender();
-  save.plays = (save.plays || []).map(x => (typeof x === 'number' ? { t: x, ms: 0 } : x))
+  // The daily challenge doesn't count towards the play limit.
+  if (!S.daily) save.plays = (save.plays || []).map(x => (typeof x === 'number' ? { t: x, ms: 0 } : x))
     .filter(x => x.t > Date.now() - 2 * 86400000).concat({ t: Date.now(), ms: Math.round(S.elapsed) });
   if (sideRound()) {
     save.solved++;
@@ -1064,7 +1065,7 @@ function onWin() {
   const result = resultProps(perfect);
   if (S.daily) track('Daily challenge complete', Object.assign({ streak: save.daily.streak }, result));
   else if (S.friend) track('Friend challenge complete', Object.assign({ result: !S.friend.m ? 'no score' : result.score < S.friend.m ? 'beat' : result.score === S.friend.m ? 'tied' : 'lost' }, result));
-  if (limitReached()) track('Play limit reached', { kind: save.limit.kind, amount: save.limit.n, per: save.limit.per });
+  if (!S.daily && limitReached()) track('Play limit reached', { kind: save.limit.kind, amount: save.limit.n, per: save.limit.per });
   lastWin = { level: S.level, daily: S.daily, friend: S.friend, seed: seedOf(S), streak: S.daily ? save.daily.streak : 0, moves: S.moves, pen: penaltyOf(S), score: S.moves + penaltyOf(S), hints: S.hints, undos: S.undos, extraUsed: S.extraUsed, d: S.d, time: S.elapsed, clean: !S.hints && !S.extraUsed && !S.undos,
               praise: PRAISE[Math.floor(Math.random() * PRAISE.length)] };
   settleLevel();
@@ -1512,6 +1513,7 @@ $('resetBtn').onclick = () => {
 // minutes of play. A round in progress always plays to the end; once a solved round
 // reaches the limit, no new round can start until the period resets. The setting can
 // be changed freely until the limit is reached, then it is locked until the reset.
+// The daily challenge is exempt: it can always be played and is never counted.
 const LIMIT_AMOUNTS = { rounds: [1, 2, 3, 4, 5, 6, 8, 10, 15, 20, 30], minutes: [5, 10, 15, 20, 30, 45, 60, 90, 120] };
 function periodStart(per, t = Date.now()) {
   const d = new Date(t);
@@ -1524,7 +1526,7 @@ function periodEnd(per) {
   return d.getTime();
 }
 const limitOn = () => !!(save.limit && save.limit.n > 0 && LIMIT_AMOUNTS[save.limit.kind]);
-// Solved rounds are logged as { t: when solved, ms: play time }.
+// Solved rounds (except the daily challenge) are logged as { t: when solved, ms: play time }.
 function usedThisPeriod() {
   if (!limitOn()) return 0;
   const from = periodStart(save.limit.per);
@@ -1542,14 +1544,16 @@ function amountText(n) {
 }
 function updateLock() {
   const locked = limitReached();
-  const fresh = S && !S.won && S.moves === 0 && !(S.history && S.history.length);
-  const show = locked && fresh && $('winOverlay').hidden && $('friendOverlay').hidden && !replay;
+  const fresh = S && !S.daily && !S.won && S.moves === 0 && !(S.history && S.history.length);
+  const show = locked && fresh && $('winOverlay').hidden && $('friendOverlay').hidden && $('dailyOverlay').hidden && !replay;
   $('lockOverlay').hidden = !show;
   if (show) { tStart = performance.now(); S.elapsed = 0; } // the clock doesn't run while resting
   if (locked) {
     const end = periodEnd(save.limit.per);
     $('lockText').textContent = `You've played your ${amountText(save.limit.n)} ${save.limit.per === 'hour' ? 'for this hour' : 'for today'}.`;
     $('lockSub').textContent = `Next round at ${fmtClock(end)} (in ${fmtWait(end - Date.now())})`;
+    $('lockDailyBtn').hidden = save.daily.done === dayKey();
+    $('lockDailyBtn').textContent = dailyInProgress() ? 'Continue daily challenge' : 'Play daily challenge';
   }
   const nb = $('nextBtn');
   const daily = sideRound();
@@ -1559,7 +1563,7 @@ function updateLock() {
   // Anything short of perfect can be retried on the same puzzle.
   $('retryBtn').hidden = daily || locked || passed == null || !pr || !pr.par || pr.perfect;
   $('winMenuBtn').hidden = !locked;
-  if (!$('menuOverlay').hidden) refreshLimitUi();
+  if (!$('menuOverlay').hidden) { refreshLimitUi(); refreshDailyBtn(); }
 }
 function fillAmounts(kind, value) {
   const sel = $('limitN');
@@ -1694,7 +1698,6 @@ function dailyInProgress(key = dayKey()) { const r = save.daily.round; return r 
 function startDaily() {
   const key = dayKey();
   const resume = dailyInProgress(key);
-  if (!resume && limitReached()) { updateLock(); return; }
   if (S && !S.won && !S.daily) saveCurrent();
   save.active = 'daily';
   if (resume) { S = resume; tStart = performance.now(); requestPar(); }
@@ -1717,12 +1720,13 @@ let offeredDay = '';
 function offerDaily() {
   const key = dayKey(), dl = save.daily;
   offeredDay = key;
-  if (dl.done === key || dl.skipped === key || sideRound() || limitReached() && !dailyInProgress(key)) return;
-  if (!$('winOverlay').hidden || !$('menuOverlay').hidden || !$('lockOverlay').hidden || !$('friendOverlay').hidden || replay) return;
+  if (dl.done === key || dl.skipped === key || sideRound()) return;
+  if (!$('winOverlay').hidden || !$('menuOverlay').hidden || !$('friendOverlay').hidden || replay) return;
   $('dailyText').textContent = `${dayLabel(key)} · ${diffName(DAILY_D[keyDate(key).getDay()])}. The same puzzle for everyone today.`;
   const streak = dl.done === dayShift(key, -1) && dl.streak ? dl.streak : 0;
   $('dailySub').textContent = streak ? `🔥 ${streak}-day streak — keep it going` : 'Solve it to start a streak.';
   $('dailyPlay').textContent = dailyInProgress(key) ? 'Continue daily challenge' : 'Play daily challenge';
+  $('lockOverlay').hidden = true; // comes back if the daily is skipped
   $('dailyOverlay').hidden = false;
 }
 function refreshDailyBtn() {
@@ -1730,7 +1734,8 @@ function refreshDailyBtn() {
   if (sideRound() && !S.won) { b.textContent = 'Back to levels'; b.disabled = false; return; }
   const done = save.daily.done === key;
   b.textContent = done ? 'Daily challenge done ✓' : dailyInProgress(key) ? 'Continue daily challenge' : 'Play daily challenge';
-  b.disabled = done || (limitReached() && !dailyInProgress(key));
+  // A level just won must be settled (par known) before leaving it, or the win is lost.
+  b.disabled = done || !!(S.won && !sideRound() && lastWin && lastWin.passed == null);
 }
 $('dailyPlay').onclick = () => { Sound.init(); track('Daily challenge', { action: 'played', from: 'prompt' }); startDaily(); };
 $('dailySkip').onclick = () => {
@@ -1740,6 +1745,7 @@ $('dailySkip').onclick = () => {
   tStart = performance.now(); // the prompt's time doesn't count
   updateLock();
 };
+$('lockDailyBtn').onclick = () => { Sound.init(); track('Daily challenge', { action: 'played', from: 'lock' }); startDaily(); };
 $('dailyMenuBtn').onclick = () => {
   Sound.init();
   if (sideRound() && !S.won) { $('menuOverlay').hidden = true; backToLevels(); }
