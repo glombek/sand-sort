@@ -53,7 +53,8 @@
     <p class="sub" id="winSub"></p>
     <button class="secondary" id="shareBtn"><svg viewBox="0 0 24 24"><path d="M12 3v13"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>Share</button>
     <button class="secondary" id="parBtn" hidden><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>Compare with par</button>
-    <button class="primary" id="nextBtn">Next level</button>
+    <button class="secondary" id="retryBtn" hidden>Retry this puzzle</button>
+    <button class="primary" id="nextBtn">Level up!</button>
     <button class="danger" id="winMenuBtn" hidden>Settings</button>
   </div>
 </div>
@@ -111,7 +112,7 @@
       </div>
       <p class="sub" id="limitStatus"></p>
     </div>
-    <p class="howto">Tap a jar, then tap another to pour. Sand only lands on the same colour or in an empty jar. Fill every jar with a single colour. Help counts against your score: undo +1, hint +3, extra jar +5.</p>
+    <p class="howto">Tap a jar, then tap another to pour. Sand only lands on the same colour or in an empty jar. Fill every jar with a single colour. Help counts against your score: undo +1, hint +3, extra jar +5. To reach the next level, finish close to par (the fewest pours possible).</p>
     <p class="issue"><a id="issueLink" href="https://github.com/glombek/sand-sort/issues/new" target="_blank" rel="noopener">Report a problem or suggest an idea on GitHub</a></p>
     <button class="danger" id="resetBtn">Reset progress</button>
     <button class="primary" id="closeMenuBtn">Continue</button>
