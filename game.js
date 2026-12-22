@@ -130,6 +130,12 @@ function newRound() {
   saveCurrent();
   requestPar();
 }
+// The same puzzle from the start, with pours and help cleared. `passed` marks a round
+// whose level is already passed, so repeating it for a perfect score can't lose the pass.
+function freshCopy(r, passed) {
+  return { level: r.level, seed: r.seed, d: r.d, cap: r.cap, shape: r.shape, jars: JSON.parse(r.initial), initial: r.initial,
+           history: [], log: [], moves: 0, extraUsed: false, hints: 0, undos: 0, par: r.par, parExact: r.parExact, parMoves: r.parMoves, elapsed: 0, passed };
+}
 function saveCurrent() {
   if (S && !S.won && !document.hidden) { S.elapsed = playTime(); tStart = performance.now(); }
   stash();
@@ -156,7 +162,7 @@ let parWorker = null;
 try {
   parWorker = new Worker('par-worker.js');
   parWorker.onmessage = e => (e.data.type === 'closest' ? onClosest(e.data) : onPar(e.data));
-  parWorker.onerror = () => { parWorker = null; };
+  parWorker.onerror = () => { parWorker = null; requestPar(); }; // work it out here instead
 } catch (e) { parWorker = null; }
 const roundId = () => S.level + ':' + S.initial;
 function requestPar() {
@@ -166,11 +172,13 @@ function requestPar() {
   else setTimeout(() => onPar(Object.assign({ id: msg.id }, computePar(msg.jars, msg.cap))), 50);
 }
 function onPar(r) {
-  if (!S || r.id !== roundId() || r.par == null) return;
-  S.par = r.par; S.parExact = r.exact; S.parMoves = r.moves;
-  stash();
+  if (!S || r.id !== roundId()) return;
+  if (r.par == null) S.parUnknown = true;
+  else { S.par = r.par; S.parExact = r.exact; S.parMoves = r.moves; }
+  if (!S.won) stash();
   updateHud();
-  if (!document.getElementById('winOverlay').hidden) renderWin();
+  // Par can arrive after the win: only then is it known whether the level is passed.
+  if (S.won && lastWin) { settleLevel(); renderWin(); updateLock(); }
 }
 
 
@@ -1024,6 +1032,11 @@ function aidsText(w) {
 }
 // "14 pours" or "18 (14 pours +4 for 1 hint, 1 undo)"
 const scoreText = w => (w.pen ? `${w.score} (${w.moves} pours +${w.pen} for ${aidsText(w)})` : `${w.moves} pours`);
+// A level is passed, and the next one opens, when the score is close enough to par:
+// within PASS.min pours, or PASS.share of par on longer rounds. A best guess for now;
+// tune it with the 'over par' values of the 'Level reached' and 'Level not passed' events.
+const PASS = { min: 5, share: 0.25 };
+const passMargin = par => Math.max(PASS.min, Math.ceil(par * PASS.share));
 const PRAISE = ['Perfect pour!', 'Not a grain wasted!', 'Sand master!', 'Flawless flow!', 'Pure zen!'];
 function onWin() {
   S.elapsed = playTime(); S.won = true;
@@ -1031,38 +1044,61 @@ function onWin() {
   Sound.win(); vibrate(20);
   for (let k = 0; k < S.jars.length; k++) if (S.jars[k].length) { burst(k); if (perfect) burst(k); }
   requestRender();
-  save.solved++;
-  if (perfect) save.perfect = (save.perfect || 0) + 1;
   save.plays = (save.plays || []).map(x => (typeof x === 'number' ? { t: x, ms: 0 } : x))
     .filter(x => x.t > Date.now() - 2 * 86400000).concat({ t: Date.now(), ms: Math.round(S.elapsed) });
+  if (sideRound()) {
+    save.solved++;
+    if (perfect) save.perfect = (save.perfect || 0) + 1;
+  }
   if (S.daily) {
     // The daily challenge doesn't move the level or the difficulty rating.
     save.daily.streak = save.daily.done === dayShift(S.daily, -1) ? (save.daily.streak || 0) + 1 : 1;
     save.daily.done = S.daily; save.daily.round = null;
   } else if (S.friend) {
     save.friendRound = null;
-  } else {
-  let delta = 1;
-  if (!S.hints && !S.extraUsed && !S.undos) delta += 0.5;
-  if (perfect) delta += 0.25;
-  delta -= S.hints * 0.3 + (S.extraUsed ? 0.4 : 0) + Math.min(0.3, S.undos * 0.05);
-  delta = Math.max(0.25, Math.min(1.75, delta));
-  save.rating = Math.round((save.rating + delta) * 100) / 100;
-  save.level = S.level + 1;
-  save.current = null;
   }
   persist();
-  // Time is whole minutes to keep the values few.
-  const result = { pours: S.moves, score: S.moves + penaltyOf(S), hints: S.hints, undos: S.undos, 'extra jar': S.extraUsed ? 'yes' : 'no',
-                   perfect: perfect ? 'yes' : 'no', time: `${Math.floor(S.elapsed / 60000)} min` };
+  const result = resultProps(perfect);
   if (S.daily) track('Daily challenge complete', Object.assign({ streak: save.daily.streak }, result));
   else if (S.friend) track('Friend challenge complete', Object.assign({ result: !S.friend.m ? 'no score' : result.score < S.friend.m ? 'beat' : result.score === S.friend.m ? 'tied' : 'lost' }, result));
-  else track('Level reached', Object.assign({ level: save.level, difficulty: Math.floor(save.rating) }, result));
   if (limitReached()) track('Play limit reached', { kind: save.limit.kind, amount: save.limit.n, per: save.limit.per });
   lastWin = { level: S.level, daily: S.daily, friend: S.friend, seed: seedOf(S), streak: S.daily ? save.daily.streak : 0, moves: S.moves, pen: penaltyOf(S), score: S.moves + penaltyOf(S), hints: S.hints, undos: S.undos, extraUsed: S.extraUsed, d: S.d, time: S.elapsed, clean: !S.hints && !S.extraUsed && !S.undos,
               praise: PRAISE[Math.floor(Math.random() * PRAISE.length)] };
+  settleLevel();
   renderWin();
   setTimeout(() => { document.getElementById('winOverlay').hidden = false; updateLock(); }, 700);
+}
+// Time is whole minutes to keep the values few.
+const resultProps = perfect => ({ pours: S.moves, score: S.moves + penaltyOf(S), hints: S.hints, undos: S.undos, 'extra jar': S.extraUsed ? 'yes' : 'no',
+  perfect: perfect ? 'yes' : 'no', time: `${Math.floor(S.elapsed / 60000)} min` });
+// Decides once, as soon as par is known, whether the level just solved is passed:
+// moves on to the next level, or keeps this one to try again.
+function settleLevel() {
+  if (sideRound() || lastWin.passed != null) return;
+  if (S.par == null && !S.parUnknown) return; // still working out par
+  // If par can't be worked out there is nothing to measure against, so let it pass.
+  const over = S.par == null ? null : Math.max(0, lastWin.score - S.par);
+  const perfect = over === 0;
+  const props = Object.assign(over == null ? {} : { 'over par': over }, resultProps(perfect));
+  lastWin.passed = S.passed || over == null || over <= passMargin(S.par);
+  if (perfect) save.perfect = (save.perfect || 0) + 1;
+  if (S.passed) save.current = null; // a repeat: the level and rating have already moved on
+  else if (lastWin.passed) {
+    let delta = 1;
+    if (!S.hints && !S.extraUsed && !S.undos) delta += 0.5;
+    if (perfect) delta += 0.25;
+    delta -= S.hints * 0.3 + (S.extraUsed ? 0.4 : 0) + Math.min(0.3, S.undos * 0.05);
+    delta = Math.max(0.25, Math.min(1.75, delta));
+    save.rating = Math.round((save.rating + delta) * 100) / 100;
+    save.level = S.level + 1;
+    save.solved++;
+    save.current = null;
+    track('Level reached', Object.assign({ level: save.level, difficulty: Math.floor(save.rating) }, props));
+  } else {
+    save.current = freshCopy(S, false);
+    track('Level not passed', Object.assign({ level: S.level, difficulty: S.d }, props));
+  }
+  persist();
 }
 // Par result for the last win: { perfect, over, par } (par may still be computing).
 function parResult() {
@@ -1077,10 +1113,11 @@ function renderWin() {
   const pr = parResult();
   document.getElementById('winText').textContent = `${roundName(lastWin)} · ${scoreText(lastWin)} · ${fmtTime(lastWin.time)}`;
   let sub;
-  if (!pr.par) sub = 'Working out par…';
+  if (!pr.par) sub = S && S.parUnknown ? 'Par could not be worked out for this one.' : 'Working out par…';
+  else if (lastWin.passed === false) sub = `+${pr.over} over par (par ${pr.par}). Get within ${passMargin(pr.par)} of par to move on.`;
   else if (pr.perfect) sub = `✨ ${lastWin.praise} Minimum pours — par ${pr.par}.`;
   else sub = `+${pr.over} over par (par ${pr.par})`;
-  if (pr.par && !pr.perfect && lastWin.clean) sub += ' · no hints or undos!';
+  if (pr.par && !pr.perfect && lastWin.clean && lastWin.passed !== false) sub += ' · no hints or undos!';
   const f = lastWin.friend;
   if (f && f.m) {
     const vs = lastWin.score < f.m ? `You beat your friend: ${lastWin.score} vs their ${f.m}!`
@@ -1090,7 +1127,7 @@ function renderWin() {
   }
   if (lastWin.daily && lastWin.streak > 1) sub += ` · 🔥 ${lastWin.streak}-day streak`;
   document.getElementById('winSub').textContent = sub;
-  document.querySelector('#winOverlay h2').textContent = pr.par && pr.perfect ? 'Perfect!' : 'Sorted!';
+  document.querySelector('#winOverlay h2').textContent = pr.par && pr.perfect ? 'Perfect!' : lastWin.passed === false ? 'Not quite!' : 'Sorted!';
   document.getElementById('parBtn').hidden = !(pr.par && !pr.perfect && S && S.level === lastWin.level);
 }
 
@@ -1379,10 +1416,21 @@ $('replayDone').onclick = () => { Sound.init(); endReplay(); };
 $('nextBtn').onclick = () => {
   if (sideRound()) { Sound.init(); $('winOverlay').hidden = true; backToLevels(); return; }
   if (limitReached()) { updateLock(); return; }
+  if (!lastWin || lastWin.passed == null) return; // par still being worked out
   Sound.init();
+  if (!lastWin.passed) { repeatLevel(); return; }
   $('winOverlay').hidden = true;
   startRound();
 };
+function repeatLevel() {
+  if (sideRound() || !lastWin || lastWin.passed == null) return;
+  if (limitReached()) { updateLock(); return; }
+  $('winOverlay').hidden = true;
+  S = freshCopy(S, lastWin.passed);
+  tStart = performance.now(); saveCurrent();
+  resetView(); layout(); updateHud(); requestRender(); updateLock();
+}
+$('retryBtn').onclick = () => { Sound.init(); repeatLevel(); };
 $('menuBtn').onclick = () => {
   Sound.init();
   $('issueLink').href = issueLink(); refreshDailyBtn(); refreshLimitUi(); $('volRange').value = save.volume ?? 80; $('sfxChk').checked = save.sfx; $('celebChk').checked = save.celebrate; $('symChk').checked = save.symbols; $('vibeChk').checked = save.vibe;
@@ -1470,8 +1518,11 @@ function updateLock() {
   }
   const nb = $('nextBtn');
   const daily = sideRound();
-  nb.disabled = locked && !daily;
-  nb.textContent = daily ? 'Back to levels' : locked ? `Next round at ${fmtClock(periodEnd(save.limit.per))}` : 'Next level';
+  const passed = lastWin ? lastWin.passed : true, pr = parResult();
+  nb.disabled = !daily && (locked || passed == null);
+  nb.textContent = daily ? 'Back to levels' : locked ? `Next round at ${fmtClock(periodEnd(save.limit.per))}` : passed === false ? 'Try again' : 'Next level';
+  // Passed but not perfect: repeating is optional. Not passed: the main button repeats.
+  $('retryBtn').hidden = daily || locked || !passed || !pr || !pr.par || pr.perfect;
   $('winMenuBtn').hidden = !locked;
   if (!$('menuOverlay').hidden) refreshLimitUi();
 }
@@ -1524,7 +1575,7 @@ function startRound() {
 }
 function loadLevelRound() {
   const cur = save.current;
-  if (cur && cur.level === save.level && Array.isArray(cur.jars)) {
+  if (cur && !cur.won && (cur.level === save.level || cur.passed) && Array.isArray(cur.jars)) {
     S = cur;
     if (!S.shape) S.shape = shapeFor(S.level);
     if (S.elapsed == null) S.elapsed = 0;
