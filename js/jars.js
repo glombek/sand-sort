@@ -151,8 +151,10 @@ function drawJar(k, x, y, w, h, now, highlight, noShadow) {
     ctx.closePath();
     ctx.fillStyle = patterns[seg.c];
     ctx.fill();
-    ctx.strokeStyle = shade(PALETTE[seg.c], 0.3);
-    ctx.globalAlpha = 0.5; ctx.lineWidth = 1.2;
+    // Dark sand gets a brighter edge, so it stands out from the background and other dark layers.
+    const dark = luminance(PALETTE[seg.c]) < 0.3;
+    ctx.strokeStyle = shade(PALETTE[seg.c], dark ? 0.6 : 0.3);
+    ctx.globalAlpha = dark ? 0.9 : 0.5; ctx.lineWidth = dark ? 1.6 : 1.2;
     ctx.beginPath();
     for (let xx = 0; xx <= w; xx += 3) { const yy = topEdge(xx, y1, s, isTop) + 1; if (xx === 0) ctx.moveTo(xx, yy); else ctx.lineTo(xx, yy); }
     ctx.stroke(); ctx.globalAlpha = 1;
