@@ -1,24 +1,24 @@
 /* Sand colours, their symbols and the bottle shapes. */
 'use strict';
 
-// Paul Tol's "muted" colour-blind safe scheme (https://sronpersonalpages.nl/~pault/)
-// plus white and black, so that all 12 colours have different everyday names.
-// Measured with tools/palette.py: every pair is at least 11 CIEDE2000 apart for normal
-// vision and simulated protanopia, deuteranopia and tritanopia. Ordered so the first
-// levels use the colours that are easiest to tell apart.
+// Bold, colour-blind friendly colours: the 11 basic colour names plus turquoise, so no
+// two share an everyday name. Chosen by measurement and by player
+// feedback, with extra space between black, grey and brown. Every pair is at least 13.8
+// CIEDE2000 apart for normal vision and simulated protanopia, deuteranopia and tritanopia
+// (tools/palette.py). Ordered so the first levels use the easiest colours to tell apart.
 const PALETTE = [
-  '#88ccee', // sky blue
-  '#117733', // green
-  '#ddcc77', // yellow sand
-  '#aa4499', // purple
+  '#d72907', // red
   '#ffffff', // white
-  '#999933', // olive
+  '#4f79fc', // blue
+  '#6b6b6b', // grey
+  '#ed9821', // orange
+  '#4c0787', // purple
+  '#3ed4df', // turquoise
+  '#2e985e', // green
+  '#f03aa4', // pink
+  '#f9ed23', // yellow
+  '#652805', // brown
   '#000000', // black
-  '#44aa99', // teal
-  '#cc6677', // rose
-  '#cccccc', // grey (Tol: #dddddd, darkened to stay clear of white)
-  '#332288', // indigo
-  '#882255', // wine
 ];
 // Optional symbols drawn on each layer (menu → Colour-blind symbols).
 const SYMBOLS = ['circle', 'triangle', 'square', 'diamond', 'plus', 'ring', 'star', 'cross', 'hex', 'dots', 'chevron', 'bar'];
