@@ -3,18 +3,18 @@
 
 // Bold, colour-blind friendly colours: the 11 basic colour names plus turquoise, so no
 // two share an everyday name. Chosen by measurement and by player
-// feedback, with extra space between black, grey and brown. Every pair is at least 13.8
+// feedback, with extra space between grey and green. Every pair is at least 13.2
 // CIEDE2000 apart for normal vision and simulated protanopia, deuteranopia and tritanopia
 // (tools/palette.py). Ordered so the first levels use the easiest colours to tell apart.
 const PALETTE = [
   '#d72907', // red
   '#ffffff', // white
   '#4f79fc', // blue
-  '#6b6b6b', // grey
+  '#4f4f4f', // grey
   '#ed9821', // orange
   '#4c0787', // purple
   '#3ed4df', // turquoise
-  '#2e985e', // green
+  '#44ad73', // green
   '#f03aa4', // pink
   '#f9ed23', // yellow
   '#652805', // brown
