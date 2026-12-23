@@ -1,24 +1,24 @@
 /* Sand colours, their symbols and the bottle shapes. */
 'use strict';
 
-// Calm, colour-blind safe palette, chosen by measurement: every pair of colours stays at
-// least 15.6 CIEDE2000 apart for normal vision AND simulated protanopia, deuteranopia
-// and tritanopia (Machado 2009), with saturation capped for a calm look and every
-// colour clearly visible on the dark background. Ordered so each level's colours are
-// as distinct as possible: the first 3 are >= 37 apart, the first 4 >= 33.
+// Bold, colour-blind friendly colours: the 11 basic colour names plus turquoise, so no
+// two share an everyday name. Chosen by measurement and by player
+// feedback, with extra space between black, grey and brown. Every pair is at least 13.8
+// CIEDE2000 apart for normal vision and simulated protanopia, deuteranopia and tritanopia
+// (tools/palette.py). Ordered so the first levels use the easiest colours to tell apart.
 const PALETTE = [
-  '#882f07', // rust
-  '#b8befe', // periwinkle
-  '#dbb64c', // ochre
-  '#4459a9', // denim
-  '#b47308', // amber
-  '#7d82d9', // lavender blue
-  '#b5fbf5', // ice
-  '#52b0ab', // teal
-  '#6f5c51', // umber
-  '#e5f3be', // pale lime
-  '#a0a27e', // sage
-  '#716f82', // dusk grey
+  '#d72907', // red
+  '#ffffff', // white
+  '#4f79fc', // blue
+  '#6b6b6b', // grey
+  '#ed9821', // orange
+  '#4c0787', // purple
+  '#3ed4df', // turquoise
+  '#2e985e', // green
+  '#f03aa4', // pink
+  '#f9ed23', // yellow
+  '#652805', // brown
+  '#000000', // black
 ];
 // Optional symbols drawn on each layer (menu → Colour-blind symbols).
 const SYMBOLS = ['circle', 'triangle', 'square', 'diamond', 'plus', 'ring', 'star', 'cross', 'hex', 'dots', 'chevron', 'bar'];
