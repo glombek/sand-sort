@@ -42,9 +42,9 @@ Plain scripts with no framework or bundler. They share top-level names, and `ind
 `par-worker.js` runs the par search off the main thread, and `sw.js` is the service worker.
 
 ## Colours
-The palette in `js/palette.js` is the 11 basic colour names (red, orange, yellow, green, blue, purple, pink, brown, grey, white, black) plus turquoise, so that no two colours share an everyday name. The shades were chosen by measurement and player feedback, with extra space between black, grey and brown.
+The palette in `js/palette.js` is the 11 basic colour names (red, orange, yellow, green, blue, purple, pink, brown, grey, white, black) plus turquoise, so that no two colours share an everyday name. The shades were chosen by measurement and player feedback, with extra space between grey and green.
 
-`python3 tools/palette.py` (needs numpy) measures the palette: every pair is at least 13.8 CIEDE2000 apart for normal vision and for simulated protanopia, deuteranopia and tritanopia. Re-run it before changing colours. It also searches for a palette with the largest measured gaps, but that search ignores colour names and can return several greys, browns or purples.
+`python3 tools/palette.py` (needs numpy) measures the palette: every pair is at least 13.2 CIEDE2000 apart for normal vision and for simulated protanopia, deuteranopia and tritanopia. Re-run it before changing colours. It also searches for a palette with the largest measured gaps, but that search ignores colour names and can return several greys, browns or purples.
 
 ## Hosting
 Static files only, hosted on GitHub Pages. All paths are relative, so it works from a project subpath. For local development, serve the repository root with any static server, such as `python3 -m http.server`.
