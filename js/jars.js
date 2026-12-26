@@ -51,24 +51,47 @@ function bottlePath(g, shape, w, h, inset = 0, open = false) {
   }
   g.closePath();
 }
-// The coloured collar: a smooth, bulging band around the outside of the neck, with a light
-// edge so dark colours show up. Same local coords as the bottle; nw = neck width.
+// The coloured collar: a glossy, rounded ring around the neck, seen slightly from above. Same
+// local coords as the bottle; nw = neck width. It is taller when it has to fit a symbol.
 function drawCollar(g, c, w, nw) {
-  const hw = nw / 2 + w * 0.1, y0 = w * 0.1, y1 = w * 0.44, bow = w * 0.06, cx = w / 2;
-  const band = () => {
-    g.beginPath(); g.moveTo(cx - hw, y0); g.quadraticCurveTo(cx, y0 + bow * 2, cx + hw, y0);
-    g.lineTo(cx + hw, y1); g.quadraticCurveTo(cx, y1 + bow * 2, cx - hw, y1); g.closePath();
+  const hw = nw / 2 + w * 0.065, y0 = w * 0.11, y1 = y0 + w * (save.symbols ? 0.33 : 0.22);
+  const cx = w / 2, bow = w * 0.05, r = Math.min(w * 0.07, (y1 - y0) * 0.4), lum = luminance(PALETTE[c]), dark = lum < 0.33;
+  const dim = a => `rgba(40,28,20,${lum > 0.95 ? a * 0.4 : a})`; // white is shaded less, or it looks grey
+  // A line around the front of the ring, d of the way down it; the ends are pulled in by dx.
+  const around = (d, dx) => {
+    const y = y0 + (y1 - y0) * d;
+    g.beginPath(); g.moveTo(cx - hw + dx, y); g.quadraticCurveTo(cx, y + bow * 2, cx + hw - dx, y);
+  };
+  const ring = () => {
+    around(0, r);
+    g.quadraticCurveTo(cx + hw, y0, cx + hw, y0 + r); g.lineTo(cx + hw, y1 - r); g.quadraticCurveTo(cx + hw, y1, cx + hw - r, y1);
+    g.quadraticCurveTo(cx, y1 + bow * 2, cx - hw + r, y1);
+    g.quadraticCurveTo(cx - hw, y1, cx - hw, y1 - r); g.lineTo(cx - hw, y0 + r); g.quadraticCurveTo(cx - hw, y0, cx - hw + r, y0);
+    g.closePath();
+  };
+  const fade = (x0, ya, x1, yb, stops) => {
+    const f = g.createLinearGradient(x0, ya, x1, yb);
+    for (const [at, colour] of stops) f.addColorStop(at, colour);
+    return f;
   };
   g.save();
-  g.lineJoin = 'round';
-  band(); g.strokeStyle = 'rgba(10,16,24,0.85)'; g.lineWidth = 5; g.stroke();
-  g.strokeStyle = '#fff6e0'; g.lineWidth = 2.6; g.stroke();
-  g.fillStyle = PALETTE[c]; g.fill();
-  const sheen = g.createLinearGradient(cx - hw, 0, cx + hw, 0);
-  sheen.addColorStop(0, 'rgba(0,0,0,0.16)'); sheen.addColorStop(0.3, 'rgba(255,255,255,0.22)');
-  sheen.addColorStop(0.55, 'rgba(255,255,255,0)'); sheen.addColorStop(1, 'rgba(0,0,0,0.16)');
-  g.fillStyle = sheen; g.fill();
-  if (save.symbols) drawSymbol(g, c, cx, (y0 + y1) / 2 + bow, w * 0.12);
+  g.lineCap = g.lineJoin = 'round';
+  // the far side of the ring, seen through the neck, then the shadow it drops on the glass
+  g.beginPath(); g.ellipse(cx, y0 + r * 0.5, hw - r * 0.6, bow * 1.1, 0, Math.PI, 0);
+  g.strokeStyle = shade(PALETTE[c], dark ? 0.25 : -0.35); g.lineWidth = w * 0.045; g.stroke();
+  g.save(); g.translate(0, w * 0.045); ring(); g.fillStyle = 'rgba(0,0,0,0.35)'; g.fill(); g.restore();
+  ring(); g.fillStyle = PALETTE[c]; g.fill();
+  // round from side to side, then from top to bottom
+  g.fillStyle = fade(cx - hw, 0, cx + hw, 0, [[0, dim(0.55)], [0.2, dim(0.05)], [0.32, 'rgba(255,255,255,0.12)'], [0.55, dim(0)], [0.82, dim(0.18)], [1, dim(0.6)]]);
+  g.fill();
+  g.fillStyle = fade(0, y0, 0, y1 + bow, [[0, `rgba(255,255,255,${dark ? 0.4 : 0.3})`], [0.4, 'rgba(255,255,255,0)'], [0.6, dim(0)], [1, dim(0.38)]]);
+  g.fill();
+  // thin edge, lighter on dark colours so they show up at night
+  g.strokeStyle = dark ? 'rgba(255,246,224,0.6)' : 'rgba(20,14,10,0.55)'; g.lineWidth = Math.max(0.8, w * 0.018); g.stroke();
+  // gloss: a line of light along the top and a bright spot on the left
+  around(0.2, r * 1.5); g.strokeStyle = fade(cx - hw, 0, cx + hw, 0, [[0, 'rgba(255,255,255,0)'], [0.3, 'rgba(255,255,255,0.75)'], [0.7, 'rgba(255,255,255,0.12)'], [1, 'rgba(255,255,255,0)']]);
+  g.lineWidth = w * 0.028; g.stroke();
+  if (save.symbols) drawSymbol(g, c, cx, (y0 + y1) / 2 + bow, w * 0.115);
   g.restore();
 }
 function luminance(hex) {
