@@ -7,7 +7,7 @@ function hitJar(px, py) {
     const r = L[k];
     const lift = lifts[k] * r.w * 0.55;
     const top = Math.min(r.y, r.y + r.h - JH); // a short jar can be tapped as high up as the others
-    const padX = Math.max(8, (r.w * 0.5));
+    const padX = Math.max(8, JW * 0.5);
     if (px >= r.x - padX / 2 && px <= r.x + r.w + padX / 2 && py >= top - lift - 30 && py <= r.y + r.h + 16) return k;
   }
   return -1;

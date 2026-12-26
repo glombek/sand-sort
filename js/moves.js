@@ -6,10 +6,12 @@ const topOf = j => j[j.length - 1];
 function runOf(j) { let r = 0; const t = topOf(j); for (let k = j.length - 1; k >= 0 && j[k] === t; k--) r++; return r; }
 // How many layers jar k holds.
 const capOf = k => jarSize(k, S.cap, S);
-// Full of one colour, and not the broken bottle. The collar's colour only counts in the collared jar, and only it counts there.
+// Whether colour c may finish in jar k: a home jar (one with a collar, or the big jar) and its colour go together.
+const rightJar = (k, c, home = homeJar()) => !home || (k === home.k) === (c === home.c);
+// Full of one colour, in the right jar, and not the broken bottle.
 function isComplete(k) {
   const j = S.jars[k];
-  return k !== S.broken && j.length === capOf(k) && j.every(x => x === j[0]) && (!S.collar || (k === S.collar.k) === (j[0] === S.collar.c));
+  return k !== S.broken && j.length === capOf(k) && j.every(x => x === j[0]) && rightJar(k, j[0]);
 }
 function pourAmount(i, k, ignoreCollar) {
   const a = S.jars[i], b = S.jars[k];
@@ -22,8 +24,8 @@ function isWon() { return S.jars.every((j, k) => j.length === 0 || isComplete(k)
 function hasMoves() {
   for (let i = 0; i < S.jars.length; i++) for (let k = 0; k < S.jars.length; k++) {
     if (pourAmount(i, k) && !isComplete(i)) {
-      // pouring a uniform jar into an empty one is not progress, unless it's the wrong jar for the collar or a different size
-      const c = S.collar, moving = capOf(i) !== capOf(k) || (c && (k === c.k || (i === c.k && topOf(S.jars[i]) !== c.c)));
+      // pouring a uniform jar into an empty one is not progress, unless it goes from a wrong jar to a right one or one is the broken bottle
+      const top = topOf(S.jars[i]), moving = (i === S.broken) !== (k === S.broken) || (!rightJar(i, top) && rightJar(k, top));
       if (!moving && !S.jars[k].length && runOf(S.jars[i]) === S.jars[i].length) continue;
       return true;
     }
@@ -32,8 +34,8 @@ function hasMoves() {
 }
 // Everything else is sorted and only the broken bottle's sand is left to move.
 function onlyBottleLeft(jars) {
-  const rest = jars.filter((j, k) => k !== S.broken && j.length);
-  return S.broken != null && jars[S.broken].length > 0 && rest.every(j => runOf(j) === j.length) && new Set(rest.map(topOf)).size === rest.length;
+  const rest = jars.map((j, k) => k).filter(k => k !== S.broken && jars[k].length);
+  return S.broken != null && jars[S.broken].length > 0 && rest.every(k => runOf(jars[k]) === jars[k].length && rightJar(k, topOf(jars[k]))) && new Set(rest.map(k => topOf(jars[k]))).size === rest.length;
 }
 
 // ---------------------------------------------------------------- moves
@@ -66,6 +68,9 @@ function commitPour(now) {
   if (isComplete(j)) {
     lids[j] = now; burst(j);
     Sound.cork(0.38); vibrate(15);
+  } else if (S.goal && !S.goalTold && j !== S.goal.k && S.jars[j].length === capOf(j) && S.jars[j].every(x => x === S.goal.c)) {
+    S.goalTold = true; // without a collar, the missing cork could look like a bug
+    toast("There's more of this colour. It belongs in the big jar.", 4000);
   }
   saveCurrent();
   updateHud();

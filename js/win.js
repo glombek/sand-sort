@@ -28,7 +28,7 @@ function onWin() {
   if (S.daily) track('Daily challenge complete', Object.assign({ streak: save.daily.streak }, result));
   else if (S.friend) track('Friend challenge complete', Object.assign({ result: !S.friend.m ? 'no score' : result.score < S.friend.m ? 'beat' : result.score === S.friend.m ? 'tied' : 'lost' }, result));
   if (!S.daily && limitReached()) track('Play limit reached', { kind: save.limit.kind, amount: save.limit.n, per: save.limit.per });
-  lastWin = { level: S.level, daily: S.daily, friend: S.friend, seed: seedOf(S), collar: S.collar, layout: S.layout, streak: S.daily ? save.daily.streak : 0, moves: S.moves, pen: penaltyOf(S), score: S.moves + penaltyOf(S), hints: S.hints, undos: S.undos, extraUsed: S.extraUsed, d: S.d, time: S.elapsed, clean: !S.hints && !S.extraUsed && !S.undos,
+  lastWin = { level: S.level, daily: S.daily, friend: S.friend, seed: seedOf(S), collar: S.collar, layout: S.layout, big: S.big, streak: S.daily ? save.daily.streak : 0, moves: S.moves, pen: penaltyOf(S), score: S.moves + penaltyOf(S), hints: S.hints, undos: S.undos, extraUsed: S.extraUsed, d: S.d, time: S.elapsed, clean: !S.hints && !S.extraUsed && !S.undos,
               praise: PRAISE[Math.floor(Math.random() * PRAISE.length)] };
   settleLevel();
   renderWin();
@@ -45,7 +45,7 @@ function settleLevel() {
   // If par can't be worked out there is nothing to measure against, so let it pass.
   const over = S.par == null ? null : Math.max(0, lastWin.score - S.par);
   const perfect = over === 0;
-  const props = Object.assign(over == null ? {} : { 'over par': over }, S.collar ? { variant: 'collar' } : S.broken != null ? { variant: 'broken bottle' } : {}, resultProps(perfect));
+  const props = Object.assign(over == null ? {} : { 'over par': over }, S.big ? { variant: 'big jar ' + S.big.setting } : S.collar ? { variant: 'collar' } : S.broken != null ? { variant: 'broken bottle' } : {}, resultProps(perfect));
   lastWin.passed = S.passed || over == null || over <= passMargin(S.par);
   if (perfect) save.perfect = (save.perfect || 0) + 1;
   if (S.passed) save.current = null; // a repeat: the level and rating have already moved on

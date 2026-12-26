@@ -12,7 +12,7 @@ function outline(shape, w, h) {
   if (pts) return pts;
   if (outlineCache.size > 64) outlineCache.clear();
   const sh = SHAPES[shape] || SHAPES.tube;
-  const nw = w * sh.neck / 2, bodyTop = NECKH, shoulder = bodyTop - w * 0.24;
+  const nw = w * sh.neck / 2, bodyTop = w * NECK, shoulder = bodyTop - w * 0.24;
   const bodyH = h - bodyTop;
   const topHW = sh.f(1) * w / 2;
   pts = [[nw, 0], [nw, shoulder]];
@@ -62,7 +62,7 @@ function edgeY(side, t, w) {
 }
 // Half-widths as in outline(), with y = 0 at the highest point of the break.
 function brokenOutline(shape, w, h) {
-  const full = NECKH + S.cap * UH + 3, cut = full - h, pts = outline(shape, w, full), n = pts.findIndex(p => p[1] > cut);
+  const full = w * NECK + S.cap * UH + 3, cut = full - h, pts = outline(shape, w, full), n = pts.findIndex(p => p[1] > cut);
   const [a, b] = [pts[n - 1], pts[n]];
   return [[a[0] + (b[0] - a[0]) * (cut - a[1]) / (b[1] - a[1]), 0], ...pts.slice(n).map(([hx, y]) => [hx, y - cut])];
 }
@@ -283,7 +283,7 @@ function drawJar(k, x, y, w, h, now, highlight, noShadow) {
   ctx.stroke();
   ctx.shadowBlur = 0;
   // curved reflections following the glass
-  const pts = broken ? brokenOutline(shape, w, h) : outline(shape, w, h), top = broken ? w * BREAK : NECKH;
+  const pts = broken ? brokenOutline(shape, w, h) : outline(shape, w, h), top = w * (broken ? BREAK : NECK);
   const reflect = (k2, from, to, alpha, lw) => {
     ctx.beginPath(); let started = false;
     for (const [hx, yy] of pts) {
@@ -338,6 +338,19 @@ function drawCollarArt(g) {
   g.fillStyle = ART.rim;
   g.beginPath(); g.roundRect((JW - nw) / 2 - 3, -4, nw + 6, 7, 3.5); g.fill();
   drawCollar(g, S.collar.c, JW, nw);
+}
+// A big jar beside an ordinary one, shortened to fit. Both wear the round's own shape.
+function drawBigArt(g) {
+  const neck = (SHAPES[S.shape] || SHAPES.tube).neck, jars = [[14, 24, 40], [48, 32, 76]]; // x, width, height
+  for (const [x, w, h] of jars) {
+    g.setTransform(DPR, 0, 0, DPR, x * DPR, (80 - h) * DPR);
+    bottlePath(g, S.shape, w, h);
+    g.fillStyle = ART.glass; g.fill();
+    g.strokeStyle = ART.line; g.lineWidth = 2; g.stroke();
+    g.fillStyle = ART.rim;
+    g.beginPath(); g.roundRect((w - w * neck) / 2 - 1.5, -2, w * neck + 3, 3.5, 1.75); g.fill();
+    if (S.collar && w > 24) drawCollar(g, S.collar.c, w, w * neck);
+  }
 }
 // The whole broken bottle.
 function drawBottleArt(g) {
