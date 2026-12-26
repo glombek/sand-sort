@@ -28,11 +28,20 @@ function onWin() {
   if (S.daily) track('Daily challenge complete', Object.assign({ streak: save.daily.streak }, result));
   else if (S.friend) track('Friend challenge complete', Object.assign({ result: !S.friend.m ? 'no score' : result.score < S.friend.m ? 'beat' : result.score === S.friend.m ? 'tied' : 'lost' }, result));
   if (!S.daily && limitReached()) track('Play limit reached', { kind: save.limit.kind, amount: save.limit.n, per: save.limit.per });
-  lastWin = { level: S.level, daily: S.daily, friend: S.friend, seed: seedOf(S), collar: S.collar, layout: S.layout, big: S.big, streak: S.daily ? save.daily.streak : 0, moves: S.moves, pen: penaltyOf(S), score: S.moves + penaltyOf(S), hints: S.hints, undos: S.undos, extraUsed: S.extraUsed, d: S.d, time: S.elapsed, clean: !S.hints && !S.extraUsed && !S.undos,
-              praise: PRAISE[Math.floor(Math.random() * PRAISE.length)] };
+  lastWin = winSummary();
   settleLevel();
   renderWin();
   setTimeout(() => { document.getElementById('winOverlay').hidden = false; updateLock(); }, 700);
+}
+const winSummary = () => ({ level: S.level, daily: S.daily, friend: S.friend, seed: seedOf(S), collar: S.collar, layout: S.layout, big: S.big, streak: S.daily ? save.daily.streak : 0, moves: S.moves, pen: penaltyOf(S), score: S.moves + penaltyOf(S), hints: S.hints, undos: S.undos, extraUsed: S.extraUsed, d: S.d, time: S.elapsed, clean: !S.hints && !S.extraUsed && !S.undos,
+  praise: PRAISE[Math.floor(Math.random() * PRAISE.length)] });
+// The app was closed, or the level left, before par was known. onWin() has already run
+// for this round, so only bring back its win screen, which settles once par arrives.
+function reopenWin() {
+  lastWin = winSummary();
+  settleLevel();
+  renderWin();
+  $('winOverlay').hidden = false;
 }
 // Time is whole minutes to keep the values few.
 const resultProps = perfect => ({ pours: S.moves, score: S.moves + penaltyOf(S), hints: S.hints, undos: S.undos, 'extra jar': S.extraUsed ? 'yes' : 'no',
@@ -61,7 +70,8 @@ function settleLevel() {
     save.current = null;
     track('Level reached', Object.assign({ level: save.level, difficulty: Math.floor(save.rating) }, props));
   } else {
-    save.current = freshCopy(S, false);
+    save.attempt = (save.attempt || 0) + 1; // same level, new puzzle, however the win screen is left
+    save.current = null;
     track('Level not passed', Object.assign({ level: S.level, difficulty: S.d }, props));
   }
   persist();
@@ -93,13 +103,13 @@ $('nextBtn').onclick = () => {
   if (limitReached()) { updateLock(); return; }
   if (!lastWin || lastWin.passed == null) return; // par still being worked out
   Sound.init();
-  if (!lastWin.passed) save.attempt = (save.attempt || 0) + 1; // same level, new puzzle
   $('winOverlay').hidden = true;
   startRound();
 };
 function retryPuzzle() {
-  if (sideRound() || !lastWin || lastWin.passed == null) return;
+  if (!S.won || sideRound() || !lastWin || lastWin.passed == null) return;
   if (limitReached()) { updateLock(); return; }
+  if (!lastWin.passed) save.attempt--; // back to this puzzle: the new one still comes after it
   $('winOverlay').hidden = true;
   S = freshCopy(S, lastWin.passed);
   tStart = performance.now(); saveCurrent();

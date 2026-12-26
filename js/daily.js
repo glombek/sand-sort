@@ -52,7 +52,7 @@ function refreshDailyBtn() {
   if (sideRound() && !S.won) { b.textContent = 'Back to levels'; b.disabled = false; return; }
   const done = save.daily.done === key;
   b.textContent = done ? 'Daily challenge done ✓' : dailyInProgress(key) ? 'Continue daily challenge' : 'Play daily challenge';
-  // A level just won must be settled (par known) before leaving it, or the win is lost.
+  // A level just won should be settled (par known) before leaving it, so its result isn't left waiting.
   b.disabled = done || !!(S.won && !sideRound() && lastWin && lastWin.passed == null);
 }
 $('dailyPlay').onclick = () => { Sound.init(); track('Daily challenge', { action: 'played', from: 'prompt' }); startDaily(); };

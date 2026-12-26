@@ -41,6 +41,6 @@ $('resetBtn').onclick = () => {
   save = Object.assign({}, defaults, { sfx, celebrate, volume, vibe, symbols, limit, plays });
   save.daily = { done: '', skipped: '', streak: 0, round: null };
   persist(); track('Progress reset');
-  $('menuOverlay').hidden = true;
+  $('menuOverlay').hidden = $('winOverlay').hidden = true;
   startRound();
 };

@@ -30,7 +30,8 @@ function offerFriend() {
   $('friendPlay').disabled = locked;
   const mine = save.current && save.current.moves > 0;
   $('friendSkip').textContent = save.solved || mine ? 'Continue my levels' : 'Start my own levels';
-  $('dailyOverlay').hidden = true; $('lockOverlay').hidden = true; hideRule();
+  for (const id of ['dailyOverlay', 'lockOverlay', 'winOverlay']) $(id).hidden = true;
+  hideRule();
   $('friendOverlay').hidden = false;
   return true;
 }
@@ -49,6 +50,6 @@ $('friendPlay').onclick = () => { Sound.init(); track('Friend challenge', { acti
 $('friendSkip').onclick = () => {
   Sound.init(); track('Friend challenge', { action: 'declined' });
   $('friendOverlay').hidden = true;
-  if (sideRound()) backToLevels(); else { tStart = performance.now(); updateLock(); }
+  if (sideRound()) backToLevels(); else { tStart = performance.now(); $('winOverlay').hidden = !S.won; updateLock(); }
   offerDaily();
 };

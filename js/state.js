@@ -56,11 +56,12 @@ function startRound() {
 }
 function loadLevelRound() {
   const cur = save.current;
-  if (cur && !cur.won && (cur.level === save.level || cur.passed) && Array.isArray(cur.jars)) {
+  if (cur && (cur.level === save.level || cur.passed) && Array.isArray(cur.jars)) {
     S = cur;
     if (!S.shape) S.shape = shapeFor(S.level);
     if (S.elapsed == null) S.elapsed = 0;
     tStart = performance.now();
+    if (S.won) reopenWin();
     requestPar();
     resetView();
   } else {
