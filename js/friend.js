@@ -1,16 +1,18 @@
 /* Friend challenges. */
 'use strict';
 
-// Opening a shared link (?p=level-difficulty-seed&m=pours&t=seconds) offers that exact
-// puzzle; the player can accept it or carry on with their own levels.
+// Opening a shared link (?p=level-difficulty-seed&c=jar-colour&m=pours&t=seconds)
+// offers that exact puzzle; the player can accept it or carry on with their own levels.
+// The collar comes only from the link: a link without one is always an ordinary round.
 let friendOffer = null;
 function parseFriend() {
   const q = new URLSearchParams(location.search), m = /^(\d{1,6})-(\d{1,4})-(\d{1,10})$/.exec(q.get('p') || '');
   if (!m) return null;
   const level = +m[1], d = +m[2], seed = +m[3];
   if (!level || !d || seed > 4294967295) return null;
+  const cm = /^(\d{1,2})-(\d{1,2})$/.exec(q.get('c') || '');
   const mm = Math.max(0, +q.get('m') || 0);
-  return { level, d, seed, m: mm, x: Math.min(mm, Math.max(0, +q.get('x') || 0)), t: Math.max(0, +q.get('t') || 0) };
+  return { level, d, seed, collar: cm && { k: +cm[1], c: +cm[2] }, m: mm, x: Math.min(mm, Math.max(0, +q.get('x') || 0)), t: Math.max(0, +q.get('t') || 0) };
 }
 function offerFriend() {
   const f = parseFriend();
@@ -23,7 +25,7 @@ function offerFriend() {
   $('friendPlay').disabled = locked;
   const mine = save.current && save.current.moves > 0;
   $('friendSkip').textContent = save.solved || mine ? 'Continue my levels' : 'Start my own levels';
-  $('dailyOverlay').hidden = true; $('lockOverlay').hidden = true;
+  $('dailyOverlay').hidden = true; $('lockOverlay').hidden = true; hideRule();
   $('friendOverlay').hidden = false;
   return true;
 }
@@ -32,7 +34,7 @@ function startFriend(f) {
   if (S && !S.won) saveCurrent();
   const g = generate(f.level, f.d, f.seed);
   S = { friend: { m: f.m, t: f.t }, level: f.level, seed: g.seed, d: g.d, cap: g.cap, shape: shapeFor(f.level), jars: g.jars,
-        initial: JSON.stringify(g.jars), history: [], log: [], moves: 0, extraUsed: false, hints: 0, undos: 0, par: null, parExact: false, elapsed: 0 };
+        initial: JSON.stringify(g.jars), collar: checkCollar(g.jars, g.cap, f.collar), history: [], log: [], moves: 0, extraUsed: false, hints: 0, undos: 0, par: null, parExact: false, elapsed: 0 };
   save.active = 'friend';
   tStart = performance.now(); saveCurrent(); requestPar();
   for (const id of ['friendOverlay', 'dailyOverlay', 'winOverlay', 'menuOverlay']) $(id).hidden = true;

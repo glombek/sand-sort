@@ -1,21 +1,27 @@
 /* Sand Sort solvers — shared by the page and the par worker. */
 'use strict';
 
+// Some rounds have a collar { k, c }: jar k only takes colour c, and c must finish there.
+// The searches use ck = -1 and cc = '' when there is no collar.
+// A state's key ignores the order of the jars, except which one has the collar.
+const stateKey = (s, ck) => (ck < 0 ? s.slice() : s.map((x, i) => (i === ck ? '!' + x : x))).sort().join('|');
+
 // Fast depth-first search (not optimal): used to check a round can be solved.
 // Depth-first search with state de-duplication. Returns {moves, nodes} or null.
-function solve(jars, cap, maxNodes = 40000) {
+function solve(jars, cap, maxNodes = 40000, collar = null) {
+  const ck = collar ? collar.k : -1, cc = collar ? String.fromCharCode(97 + collar.c) : '';
   const start = jars.map(j => j.map(c => String.fromCharCode(97 + c)).join(''));
   const seen = new Set();
   const path = [];
   let nodes = 0;
-  const won = s => s.every(j => j.length === 0 || (j.length === cap && /^(.)\1*$/.test(j)));
+  const won = s => s.every((j, i) => j.length === 0 || (j.length === cap && /^(.)\1*$/.test(j) && (ck < 0 || (i === ck) === (j[0] === cc))));
   function dfs(s) {
     if (won(s)) return true;
     if (++nodes > maxNodes) return false;
-    const key = s.slice().sort().join('|');
+    const key = stateKey(s, ck);
     if (seen.has(key)) return false;
     seen.add(key);
-    const firstEmpty = s.findIndex(x => x.length === 0);
+    const firstEmpty = s.findIndex((x, i) => x.length === 0 && i !== ck);
     const moves = [];
     for (let i = 0; i < s.length; i++) {
       const a = s[i];
@@ -24,15 +30,16 @@ function solve(jars, cap, maxNodes = 40000) {
       let run = 1;
       while (run < a.length && a[a.length - 1 - run] === top) run++;
       const uniform = run === a.length;
-      if (uniform && a.length === cap) continue;
+      if (uniform && (i === ck ? top === cc : a.length === cap && top !== cc)) continue; // already where it belongs
       for (let j = 0; j < s.length; j++) {
         if (i === j) continue;
         const b = s[j];
         if (b.length >= cap) continue;
-        if (b.length === 0) { if (uniform || j !== firstEmpty) continue; }
+        if (j === ck && top !== cc) continue;
+        if (b.length === 0) { if (j !== ck && ((uniform && i !== ck) || j !== firstEmpty)) continue; }
         else if (b[b.length - 1] !== top) continue;
         const amt = Math.min(run, cap - b.length);
-        let pri = b.length === 0 ? 0 : (amt === run ? 3 : 1);
+        let pri = b.length === 0 && j !== ck ? 0 : (amt === run ? 3 : 1);
         if (b.length && /^(.)\1*$/.test(b)) pri += 1;
         moves.push([pri, i, j, amt, top]);
       }
@@ -82,11 +89,14 @@ class Heap {
 // A* search for the fewest pours. Heuristic: (number of colour runs) − (number of
 // colours). A pour can merge at most one run, so it never overestimates; with
 // weight 1 the result is optimal. weight > 1 trades optimality for speed.
-function astar(jars, cap, maxNodes = 80000, weight = 1) {
+// With a collar, 1 is added until its colour is at the bottom of its jar, so the
+// heuristic is still 0 only when the round is won.
+function astar(jars, cap, maxNodes = 80000, weight = 1, collar = null) {
+  const ck = collar ? collar.k : -1, cc = collar ? String.fromCharCode(97 + collar.c) : '';
   const enc = jars.map(j => j.map(c => String.fromCharCode(97 + c)).join(''));
   const nColors = new Set(enc.join('')).size;
-  const hOf = s => { let r = 0; for (const j of s) for (let i = 0; i < j.length; i++) if (i === 0 || j[i] !== j[i - 1]) r++; return r - nColors; };
-  const key = s => s.slice().sort().join('|');
+  const hOf = s => { let r = 0; for (const j of s) for (let i = 0; i < j.length; i++) if (i === 0 || j[i] !== j[i - 1]) r++; return r - nColors + (ck < 0 || s[ck][0] === cc ? 0 : 1); };
+  const key = s => stateKey(s, ck);
   const heap = new Heap((x, y) => x.f < y.f || (x.f === y.f && x.g > y.g));
   const h0 = hOf(enc);
   heap.push({ s: enc, g: 0, h: h0, f: weight * h0, parent: null, mv: null });
@@ -102,7 +112,7 @@ function astar(jars, cap, maxNodes = 80000, weight = 1) {
     if (best.get(key(n.s)) < n.g) continue;
     if (++nodes > maxNodes) return null;
     const s = n.s;
-    const firstEmpty = s.findIndex(x => x.length === 0);
+    const firstEmpty = s.findIndex((x, i) => x.length === 0 && i !== ck);
     for (let i = 0; i < s.length; i++) {
       const a = s[i];
       if (!a.length) continue;
@@ -110,12 +120,13 @@ function astar(jars, cap, maxNodes = 80000, weight = 1) {
       let run = 1;
       while (run < a.length && a[a.length - 1 - run] === top) run++;
       const uniform = run === a.length;
-      if (uniform && a.length === cap) continue;
+      if (uniform && (i === ck ? top === cc : a.length === cap && top !== cc)) continue; // already where it belongs
       for (let j = 0; j < s.length; j++) {
         if (i === j) continue;
         const b = s[j];
         if (b.length >= cap) continue;
-        if (b.length === 0) { if (uniform || j !== firstEmpty) continue; }
+        if (j === ck && top !== cc) continue;
+        if (b.length === 0) { if (j !== ck && ((uniform && i !== ck) || j !== firstEmpty)) continue; }
         else if (b[b.length - 1] !== top) continue;
         const amt = Math.min(run, cap - b.length);
         const ns = s.slice();
@@ -135,27 +146,28 @@ function astar(jars, cap, maxNodes = 80000, weight = 1) {
 
 // Par = fewest pours that solve the round. Exact when the optimal search finishes
 // within budget; otherwise the best near-optimal answer found.
-function computePar(jars, cap) {
-  let r = astar(jars, cap, 120000, 1);
+function computePar(jars, cap, collar) {
+  let r = astar(jars, cap, 120000, 1, collar);
   if (r) return { par: r.moves.length, exact: true, moves: r.moves };
   for (const w of [1.3, 1.8, 3]) {
-    r = astar(jars, cap, 120000, w);
+    r = astar(jars, cap, 120000, w, collar);
     if (r) return { par: r.moves.length, exact: false, moves: r.moves };
   }
-  r = solve(jars, cap, 300000);
+  r = solve(jars, cap, 300000, collar);
   return r ? { par: r.moves.length, exact: false, moves: r.moves } : { par: null, exact: false, moves: null };
 }
 
 // Best next pour for a hint (fast, near-optimal).
-function hintPath(jars, cap) {
-  return astar(jars, cap, 25000, 1.5) || astar(jars, cap, 40000, 3) || solve(jars, cap, 60000);
+function hintPath(jars, cap, collar) {
+  return astar(jars, cap, 25000, 1.5, collar) || astar(jars, cap, 40000, 3, collar) || solve(jars, cap, 60000, collar);
 }
 
 // Apply a pour in place using the game's rules. Returns false if not allowed.
-function applyPour(s, i, j, cap) {
+function applyPour(s, i, j, cap, collar) {
   const a = s[i], b = s[j];
   if (!a || !b || i === j || !a.length || b.length >= cap) return false;
   const top = a[a.length - 1];
+  if (collar && j === collar.k && top !== collar.c) return false;
   if (b.length && b[b.length - 1] !== top) return false;
   let run = 0;
   for (let q = a.length - 1; q >= 0 && a[q] === top; q--) run++;
@@ -167,16 +179,16 @@ function applyPour(s, i, j, cap) {
 // player's pours that can still be finished in par, followed by an optimal finish.
 // f(k) = k + (fewest pours from the state after k of the player's pours) never
 // decreases, so the prefixes that keep par form one block: binary search it.
-function closestPar(jars, cap, log) {
+function closestPar(jars, cap, log, collar) {
   const n0 = jars.length;
   const states = [jars.map(j => j.slice())], used = [];
   for (const [i, j] of log || []) {
     if (i >= n0 || j >= n0) break; // the extra jar isn't part of par
     const s = states[states.length - 1].map(x => x.slice());
-    if (!applyPour(s, i, j, cap)) break;
+    if (!applyPour(s, i, j, cap, collar)) break;
     states.push(s); used.push([i, j]);
   }
-  const rest = k => astar(states[k], cap, 150000, 1);
+  const rest = k => astar(states[k], cap, 150000, 1, collar);
   const r0 = rest(0);
   if (!r0) return null;
   const par = r0.moves.length;

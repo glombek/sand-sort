@@ -15,7 +15,7 @@ let busy = false;
 function resetView() {
   selected = -1; anim = null; particles = []; sparkles = []; hint = null; busy = false;
   lifts = S.jars.map(() => 0); shakes = S.jars.map(() => 0);
-  lids = S.jars.map(j => (isComplete(j, S.cap) ? -1 : 0));
+  lids = S.jars.map((j, k) => (isComplete(k) ? -1 : 0));
 }
 
 // Position of the source jar during a pour, in world coords.

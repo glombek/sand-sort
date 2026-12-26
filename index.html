@@ -92,6 +92,16 @@
   </div>
 </div>
 
+<div class="overlay" id="ruleOverlay" hidden>
+  <div class="card">
+    <canvas id="ruleArt" aria-hidden="true"></canvas>
+    <h2>Coloured collar</h2>
+    <p id="ruleText"></p>
+    <p class="sub" id="ruleSub"></p>
+    <button class="primary" id="ruleBtn">Got it</button>
+  </div>
+</div>
+
 <div class="overlay" id="menuOverlay" hidden>
   <div class="card">
     <h2>Sand Sort</h2>
@@ -113,7 +123,7 @@
       </div>
       <p class="sub" id="limitStatus"></p>
     </div>
-    <p class="howto">Tap a jar, then tap another to pour. Sand only lands on the same colour or in an empty jar. Fill every jar with a single colour. Help counts against your score: undo +1, hint +3, extra jar +5. To reach the next level, finish close to par (the fewest pours possible).</p>
+    <p class="howto">Tap a jar, then tap another to pour. Sand only lands on the same colour or in an empty jar. Fill every jar with a single colour. If a jar has a coloured collar, only that colour can go in, and it has to finish there. Help counts against your score: undo +1, hint +3, extra jar +5. To reach the next level, finish close to par (the fewest pours possible).</p>
     <p class="issue"><a id="issueLink" href="https://github.com/glombek/sand-sort/issues/new" target="_blank" rel="noopener">Report a problem or suggest an idea on GitHub</a></p>
     <button class="danger" id="resetBtn">Reset progress</button>
     <button class="primary" id="closeMenuBtn">Continue</button>

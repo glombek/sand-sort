@@ -33,7 +33,7 @@ if (window.ResizeObserver) new ResizeObserver(() => {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) Sound.reset();
   if (!S || S.won) return;
-  if (document.hidden) { S.elapsed = (S.elapsed || 0) + (performance.now() - tStart); stash(); }
+  if (document.hidden) { if (!ruleOpen()) S.elapsed = (S.elapsed || 0) + (performance.now() - tStart); stash(); }
   else tStart = performance.now();
 });
 boot();

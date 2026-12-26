@@ -4,19 +4,25 @@
 // ---------------------------------------------------------------- rules
 const topOf = j => j[j.length - 1];
 function runOf(j) { let r = 0; const t = topOf(j); for (let k = j.length - 1; k >= 0 && j[k] === t; k--) r++; return r; }
-function isComplete(j, cap) { return j.length === cap && j.every(x => x === j[0]); }
-function pourAmount(i, k) {
+// Full of one colour. The collar's colour only counts in the collared jar, and only it counts there.
+function isComplete(k) {
+  const j = S.jars[k];
+  return j.length === S.cap && j.every(x => x === j[0]) && (!S.collar || (k === S.collar.k) === (j[0] === S.collar.c));
+}
+function pourAmount(i, k, ignoreCollar) {
   const a = S.jars[i], b = S.jars[k];
   if (i === k || !a.length || b.length >= S.cap) return 0;
   if (b.length && topOf(b) !== topOf(a)) return 0;
+  if (S.collar && k === S.collar.k && topOf(a) !== S.collar.c && !ignoreCollar) return 0;
   return Math.min(runOf(a), S.cap - b.length);
 }
-function isWon() { return S.jars.every(j => j.length === 0 || isComplete(j, S.cap)); }
+function isWon() { return S.jars.every((j, k) => j.length === 0 || isComplete(k)); }
 function hasMoves() {
   for (let i = 0; i < S.jars.length; i++) for (let k = 0; k < S.jars.length; k++) {
-    if (pourAmount(i, k) && !(isComplete(S.jars[i], S.cap))) {
-      // pouring a uniform jar into an empty one is not progress
-      if (!S.jars[k].length && runOf(S.jars[i]) === S.jars[i].length) continue;
+    if (pourAmount(i, k) && !isComplete(i)) {
+      // pouring a uniform jar into an empty one is not progress, unless it's the wrong jar for the collar
+      const c = S.collar, moving = c && (k === c.k || (i === c.k && topOf(S.jars[i]) !== c.c));
+      if (!moving && !S.jars[k].length && runOf(S.jars[i]) === S.jars[i].length) continue;
       return true;
     }
   }
@@ -41,7 +47,7 @@ function commitPour(now) {
   const { i, j, amt } = anim;
   if (replay) {
     for (let n = 0; n < amt; n++) S.jars[j].push(S.jars[i].pop());
-    if (isComplete(S.jars[j], S.cap)) { lids[j] = now; burst(j); Sound.cork(0.38); }
+    if (isComplete(j)) { lids[j] = now; burst(j); Sound.cork(0.38); }
     replay.idx++; updateReplayBar();
     return;
   }
@@ -50,7 +56,7 @@ function commitPour(now) {
   if (S.history.length > 300) S.history.shift();
   for (let n = 0; n < amt; n++) S.jars[j].push(S.jars[i].pop());
   S.moves++;
-  if (isComplete(S.jars[j], S.cap)) {
+  if (isComplete(j)) {
     lids[j] = now; burst(j);
     Sound.cork(0.38); vibrate(15);
   }
@@ -82,7 +88,7 @@ $('undoBtn').onclick = () => {
   S.jars = JSON.parse(S.history.pop());
   if (S.log) S.log.pop();
   S.moves = Math.max(0, S.moves - 1); S.undos++;
-  lids = S.jars.map(j => (isComplete(j, S.cap) ? -1 : 0));
+  lids = S.jars.map((j, k) => (isComplete(k) ? -1 : 0));
   selected = -1; hint = null;
   Sound.tap(0.3, 0.6); saveCurrent(); updateHud(); requestRender(); trackHelp('undo');
   toast(`Undo · +${PENALTY.undo} to your score`);
@@ -106,7 +112,7 @@ $('hintBtn').onclick = () => {
   Sound.init();
   finishPour();
   if (busy || isWon()) return;
-  const sol = hintPath(S.jars, S.cap);
+  const sol = hintPath(S.jars, S.cap, S.collar);
   if (!sol || !sol.moves.length) { toast(sol ? 'Already solved!' : 'No solution from here — try undo'); return; }
   const [i, j] = sol.moves[0];
   S.hints++; saveCurrent(); updateHud(); trackHelp('hint'); toast(`Hint · +${PENALTY.hint} to your score`);

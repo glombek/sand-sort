@@ -3,7 +3,7 @@
 
 // ---------------------------------------------------------------- storage
 const STORE_KEY = 'sandsort.v1';
-const defaults = { level: 1, attempt: 0, rating: 1, solved: 0, sfx: true, celebrate: true, volume: 80, limit: { kind: 'off', n: 0, per: 'day' }, plays: [], vibe: true, symbols: false, current: null };
+const defaults = { level: 1, attempt: 0, rating: 1, solved: 0, sfx: true, celebrate: true, volume: 80, limit: { kind: 'off', n: 0, per: 'day' }, plays: [], vibe: true, symbols: false, collarSeen: false, current: null };
 let save = Object.assign({}, defaults);
 try { Object.assign(save, JSON.parse(localStorage.getItem(STORE_KEY) || '{}')); } catch (e) { /* ignore */ }
 // Older saves had one 'sound' switch: carry it over to both new switches.
@@ -12,14 +12,14 @@ save.daily = Object.assign({ done: '', skipped: '', streak: 0, round: null }, sa
 function persist() { try { localStorage.setItem(STORE_KEY, JSON.stringify(save)); } catch (e) { /* ignore */ } }
 
 // ---------------------------------------------------------------- game state
-let S = null; // { level, d, cap, jars, history, moves, extraUsed, hints, undos }
+let S = null; // { level, d, cap, jars, collar, history, moves, extraUsed, hints, undos }
 
 function newRound() {
   // Each further puzzle on the same level gets its own seed (kept to 32 bits for friend links).
   const n = save.attempt || 0;
   const seed = n ? (save.level * 7919 + paramsFor(save.rating).d * 104729 + 17 + n * 15485863) >>> 0 : undefined;
   const g = generate(save.level, save.rating, seed);
-  S = { level: save.level, seed: g.seed, d: g.d, cap: g.cap, shape: shapeFor(save.level), jars: g.jars, initial: JSON.stringify(g.jars),
+  S = { level: save.level, seed: g.seed, d: g.d, cap: g.cap, shape: shapeFor(save.level), jars: g.jars, initial: JSON.stringify(g.jars), collar: pickCollar(g),
         history: [], log: [], moves: 0, extraUsed: false, hints: 0, undos: 0, par: null, parExact: false, elapsed: 0 };
   tStart = performance.now();
   saveCurrent();
@@ -28,7 +28,7 @@ function newRound() {
 // The same puzzle from the start, with pours and help cleared. `passed` marks a round
 // whose level is already passed, so repeating it for a perfect score can't lose the pass.
 function freshCopy(r, passed) {
-  return { level: r.level, seed: r.seed, d: r.d, cap: r.cap, shape: r.shape, jars: JSON.parse(r.initial), initial: r.initial,
+  return { level: r.level, seed: r.seed, d: r.d, cap: r.cap, shape: r.shape, jars: JSON.parse(r.initial), initial: r.initial, collar: r.collar,
            history: [], log: [], moves: 0, extraUsed: false, hints: 0, undos: 0, par: r.par, parExact: r.parExact, parMoves: r.parMoves, elapsed: 0, passed };
 }
 function saveCurrent() {
@@ -63,7 +63,7 @@ function loadLevelRound() {
 let tStart = performance.now();
 function playTime() {
   if (!S) return 0;
-  if (S.won || document.hidden) return S.elapsed || 0;
+  if (S.won || document.hidden || ruleOpen()) return S.elapsed || 0;
   return (S.elapsed || 0) + (performance.now() - tStart);
 }
 function fmtTime(ms) {

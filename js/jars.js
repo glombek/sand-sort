@@ -51,6 +51,26 @@ function bottlePath(g, shape, w, h, inset = 0, open = false) {
   }
   g.closePath();
 }
+// The coloured collar: a smooth, bulging band around the outside of the neck, with a light
+// edge so dark colours show up. Same local coords as the bottle; nw = neck width.
+function drawCollar(g, c, w, nw) {
+  const hw = nw / 2 + w * 0.1, y0 = w * 0.1, y1 = w * 0.44, bow = w * 0.06, cx = w / 2;
+  const band = () => {
+    g.beginPath(); g.moveTo(cx - hw, y0); g.quadraticCurveTo(cx, y0 + bow * 2, cx + hw, y0);
+    g.lineTo(cx + hw, y1); g.quadraticCurveTo(cx, y1 + bow * 2, cx - hw, y1); g.closePath();
+  };
+  g.save();
+  g.lineJoin = 'round';
+  band(); g.strokeStyle = 'rgba(10,16,24,0.85)'; g.lineWidth = 5; g.stroke();
+  g.strokeStyle = '#fff6e0'; g.lineWidth = 2.6; g.stroke();
+  g.fillStyle = PALETTE[c]; g.fill();
+  const sheen = g.createLinearGradient(cx - hw, 0, cx + hw, 0);
+  sheen.addColorStop(0, 'rgba(0,0,0,0.16)'); sheen.addColorStop(0.3, 'rgba(255,255,255,0.22)');
+  sheen.addColorStop(0.55, 'rgba(255,255,255,0)'); sheen.addColorStop(1, 'rgba(0,0,0,0.16)');
+  g.fillStyle = sheen; g.fill();
+  if (save.symbols) drawSymbol(g, c, cx, (y0 + y1) / 2 + bow, w * 0.12);
+  g.restore();
+}
 function luminance(hex) {
   const n = parseInt(hex.slice(1), 16);
   return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
@@ -210,5 +230,19 @@ function drawJar(k, x, y, w, h, now, highlight, noShadow) {
     for (let i = 0; i < 6; i++) ctx.fillRect(lx + ((i * 37) % 100) / 100 * lw * 0.85 + 2, ly + ((i * 53) % 100) / 100 * lh * 0.7 + 2, 2, 2);
     ctx.globalAlpha = 1;
   }
+  if (S.collar && k === S.collar.k) drawCollar(ctx, S.collar.c, w, nw);
   ctx.restore();
+}
+// The top of this round's bottle on the rule card, wearing the collar.
+function drawRuleArt() {
+  const cv = $('ruleArt'), g = cv.getContext('2d'), k = 80 / JW;
+  cv.width = 100 * DPR; cv.height = 84 * DPR;
+  g.setTransform(k * DPR, 0, 0, k * DPR, 10 * DPR, 8 * DPR);
+  const nw = JW * (SHAPES[S.shape] || SHAPES.tube).neck;
+  bottlePath(g, S.shape, JW, JH);
+  g.fillStyle = 'rgba(255,255,255,0.55)'; g.fill();
+  g.strokeStyle = 'rgba(106,58,23,0.5)'; g.lineWidth = 3 / k; g.lineJoin = 'round'; g.stroke();
+  g.fillStyle = '#b89b80';
+  g.beginPath(); g.roundRect((JW - nw) / 2 - 3, -4, nw + 6, 7, 3.5); g.fill();
+  drawCollar(g, S.collar.c, JW, nw);
 }

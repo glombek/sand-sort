@@ -24,9 +24,9 @@ function startReplay() {
   document.body.classList.add('replaying');
   setBar('Finding the closest par route…', false);
   replay = { pending: true };
-  const msg = { id: roundId(), type: 'closest', jars: JSON.parse(S.initial), cap: S.cap, log: S.log || [] };
+  const msg = { id: roundId(), type: 'closest', jars: JSON.parse(S.initial), cap: S.cap, log: S.log || [], collar: S.collar };
   if (parWorker) parWorker.postMessage(msg);
-  else setTimeout(() => onClosest({ id: msg.id, result: closestPar(msg.jars, msg.cap, msg.log) }), 30);
+  else setTimeout(() => onClosest({ id: msg.id, result: closestPar(msg.jars, msg.cap, msg.log, msg.collar) }), 30);
 }
 function onClosest(d) {
   if (!replay || !replay.pending || !S || d.id !== roundId()) return;

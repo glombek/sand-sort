@@ -8,12 +8,12 @@ try {
   parWorker.onmessage = e => (e.data.type === 'closest' ? onClosest(e.data) : onPar(e.data));
   parWorker.onerror = () => { parWorker = null; requestPar(); }; // work it out here instead
 } catch (e) { parWorker = null; }
-const roundId = () => S.level + ':' + S.initial;
+const roundId = () => S.level + ':' + S.initial + (S.collar ? `:${S.collar.k}-${S.collar.c}` : '');
 function requestPar() {
   if (!S || S.par != null) return;
-  const msg = { id: roundId(), jars: JSON.parse(S.initial), cap: S.cap };
+  const msg = { id: roundId(), jars: JSON.parse(S.initial), cap: S.cap, collar: S.collar };
   if (parWorker) parWorker.postMessage(msg);
-  else setTimeout(() => onPar(Object.assign({ id: msg.id }, computePar(msg.jars, msg.cap))), 50);
+  else setTimeout(() => onPar(Object.assign({ id: msg.id }, computePar(msg.jars, msg.cap, msg.collar))), 50);
 }
 function onPar(r) {
   if (!S || r.id !== roundId()) return;

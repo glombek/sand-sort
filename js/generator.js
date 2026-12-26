@@ -61,3 +61,27 @@ function generate(level, score, seed) {
   const pick = candidates[Math.round(p.hardness * (candidates.length - 1))];
   return { jars: pick.jars, cap: p.cap, d: p.d, seed: used };
 }
+
+// ---------------------------------------------------------------- collar
+// From COLLAR.from difficulty, some rounds put a coloured collar { k, c } on one of the
+// jars that starts full: only colour c can be poured into jar k, and c must finish there.
+// At first the collar matches the sand at the bottom of its jar, which is easier; from
+// COLLAR.anyFrom it is any colour on any jar. It is chosen after the layout, from its own
+// random numbers, so the same seed gives the same layout with or without it.
+const COLLAR = { from: 6, anyFrom: 15, share: 1 / 3, tries: 6 };
+function pickCollar({ jars, cap, d, seed }) {
+  if (d < COLLAR.from) return null;
+  const rnd = mulberry32(seed ^ 0x5C011A2);
+  if (rnd() >= COLLAR.share) return null;
+  const full = jars.map((j, k) => k).filter(k => jars[k].length);
+  for (let n = 0; n < COLLAR.tries && full.length; n++) {
+    const k = full.splice(Math.floor(rnd() * full.length), 1)[0], any = Math.floor(rnd() * paramsFor(d).colors);
+    const collar = checkCollar(jars, cap, { k, c: d < COLLAR.anyFrom ? jars[k][0] : any });
+    if (collar) return collar;
+  }
+  return null;
+}
+// The collar itself if it fits the layout and the round can still be solved, otherwise null.
+function checkCollar(jars, cap, collar) {
+  return collar && jars[collar.k] && jars[collar.k].length && jars.some(j => j.includes(collar.c)) && solve(jars, cap, 10000, collar) ? collar : null;
+}
