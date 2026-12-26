@@ -19,6 +19,8 @@ function issueLink() {
     `- Game: ${game}`,
     `- Seed: \`${seed}\``,
     `- Difficulty: ${S.d} (rating ${save.rating}), ${S.jars.length} jars of ${S.cap}${S.extraUsed ? ', extra jar used' : ''}`,
+    ...(S.collar ? [`- Collar: jar ${S.collar.k + 1}, ${COLOUR_NAMES[S.collar.c]} (\`${S.collar.k}-${S.collar.c}\`)`] : []),
+    ...(S.broken != null ? [`- Broken bottle: jar ${S.broken + 1} holds ${capOf(S.broken)}, layout from difficulty ${S.layout}`] : []),
     `- Pours so far: ${S.moves}${S.won ? ' (solved)' : ''}`,
     `- Starting layout: \`${S.initial}\``,
     `- Device: ${navigator.userAgent}`,

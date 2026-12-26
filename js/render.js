@@ -11,11 +11,12 @@ let particles = [];
 let sparkles = [];
 let hint = null;
 let busy = false;
+let nudge = null;      // { k, t0 }: jar k rocks once
 
 function resetView() {
-  selected = -1; anim = null; particles = []; sparkles = []; hint = null; busy = false;
+  selected = -1; anim = null; particles = []; sparkles = []; hint = null; busy = false; nudge = null;
   lifts = S.jars.map(() => 0); shakes = S.jars.map(() => 0);
-  lids = S.jars.map(j => (isComplete(j, S.cap) ? -1 : 0));
+  lids = S.jars.map((j, k) => (isComplete(k) ? -1 : 0));
 }
 
 // Position of the source jar during a pour, in world coords.
@@ -24,15 +25,17 @@ function pourPose(a, now) {
   const home = { x: src.x + src.w / 2, y: src.y - lifts[a.i] * src.w * 0.55, ang: 0 };
   const side = dst.x + dst.w / 2 < W / 2 ? 1 : -1; // body extends towards the roomier side
   const ang = -side * (Math.PI / 2 + 0.22);
-  const lipLocal = -side * src.w * (SHAPES[S.shape] || SHAPES.tube).neck / 2; // lip that ends lowest
-  const ox = lipLocal * Math.cos(ang), oy = lipLocal * Math.sin(ang);
+  const [lx, ly] = lipOf(a.i, -side); // lip that ends lowest
+  const turned = r => ({ x: lx * Math.cos(r) - ly * Math.sin(r), y: lx * Math.sin(r) + ly * Math.cos(r) });
+  const { x: ox, y: oy } = turned(ang);
   const target = { x: dst.x + dst.w / 2 - ox + side * 2, y: dst.y - 22 - oy, ang };
   let t = 0;
   if (a.phase === 'go') t = ease(a.p);
   else if (a.phase === 'pour') t = 1;
   else t = 1 - ease(a.p);
   const pose = { x: home.x + (target.x - home.x) * t, y: home.y + (target.y - home.y) * t, ang: target.ang * t };
-  pose.lip = { x: pose.x + lipLocal * Math.cos(pose.ang), y: pose.y + lipLocal * Math.sin(pose.ang) };
+  const lip = turned(pose.ang);
+  pose.lip = { x: pose.x + lip.x, y: pose.y + lip.y };
   return pose;
 }
 
@@ -78,7 +81,8 @@ function frame(now) {
   particles = particles.filter(p => !p.dead);
   for (const s of sparkles) { s.life -= 0.014; s.x += s.vx; s.y += s.vy; s.vy += 0.05; }
   sparkles = sparkles.filter(s => s.life > 0);
-  if (marks.length || hint || shakes.some(s => s && now - s < 400) || lids.some(l => l > 0 && now - l < 700)) active = true;
+  if (nudge && now - nudge.t0 > 1000) nudge = null;
+  if (marks.length || hint || nudge || shakes.some(s => s && now - s < 400) || lids.some(l => l > 0 && now - l < 700)) active = true;
 
   draw(now);
   if (active) requestRender();
@@ -98,7 +102,13 @@ function draw(now) {
     }
     const lift = lifts[k] * r.w * 0.55;
     const hl = (k === selected) || (hint && (k === hint.j) && Math.sin(now / 160) > 0);
+    ctx.save();
+    if (nudge && k === nudge.k) { // rocks on its base
+      const t = Math.max(0, now - nudge.t0) / 1000;
+      ctx.translate(r.x + r.w / 2, r.y + r.h); ctx.rotate(Math.sin(t * 19) * 0.13 * (1 - t)); ctx.translate(-r.x - r.w / 2, -r.y - r.h);
+    }
     drawJar(k, r.x + dx, r.y - lift, r.w, r.h, now, hl);
+    ctx.restore();
   }
   if (hint) {
     const r = L[hint.j];

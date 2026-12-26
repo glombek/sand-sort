@@ -6,12 +6,13 @@ function hitJar(px, py) {
   for (let k = 0; k < L.length; k++) {
     const r = L[k];
     const lift = lifts[k] * r.w * 0.55;
+    const top = Math.min(r.y, r.y + r.h - JH); // a short jar can be tapped as high up as the others
     const padX = Math.max(8, (r.w * 0.5));
-    if (px >= r.x - padX / 2 && px <= r.x + r.w + padX / 2 && py >= r.y - lift - 30 && py <= r.y + r.h + 16) return k;
+    if (px >= r.x - padX / 2 && px <= r.x + r.w + padX / 2 && py >= top - lift - 30 && py <= r.y + r.h + 16) return k;
   }
   return -1;
 }
-const fillOf = k => S.jars[k].length / S.cap;
+const fillOf = k => S.jars[k].length / capOf(k);
 const hapticPad = document.getElementById('hapticPad');
 function placePad() {
   const r = board.getBoundingClientRect();
@@ -32,7 +33,7 @@ hapticPad.addEventListener('pointerdown', e => {
   if (k < 0) { if (selected >= 0) Sound.tap(fillOf(selected), 0.5); selected = -1; requestRender(); return; }
   if (selected < 0) {
     if (!S.jars[k].length) { shakes[k] = performance.now(); Sound.knock(); vibrate(10, true); requestRender(); return; }
-    if (isComplete(S.jars[k], S.cap)) { Sound.tap(1, 0.7); vibrate(8, true); shakes[k] = performance.now(); requestRender(); return; }
+    if (isComplete(k)) { Sound.tap(1, 0.7); vibrate(8, true); shakes[k] = performance.now(); requestRender(); return; }
     selected = k; Sound.tap(fillOf(k)); vibrate(8, true);
   } else if (selected === k) {
     selected = -1; Sound.tap(fillOf(k), 0.55); vibrate(6, true);
@@ -40,7 +41,8 @@ hapticPad.addEventListener('pointerdown', e => {
     startPour(selected, k);
   } else {
     shakes[k] = performance.now(); Sound.knock(); vibrate([10, 30, 10], true);
-    if (S.jars[k].length && !isComplete(S.jars[k], S.cap)) { selected = k; }
+    if (pourAmount(selected, k, true)) toast(`Only ${COLOUR_NAMES[S.collar.c]} goes in this jar`); // only the collar stopped it
+    if (S.jars[k].length && !isComplete(k)) { selected = k; }
   }
   requestRender();
 });

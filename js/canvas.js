@@ -94,7 +94,7 @@ function drawBackground() {
 let L = []; // per jar: { x, y, w, h, u }
 let JW = 40, UH = 30, JH = 160, NECKH = 25;
 function layout() {
-  const n = S.jars.length, cap = S.cap;
+  const n = S.jars.length, cap = Math.max(...S.jars.map((j, k) => capOf(k))); // the biggest jar sets the scale
   let rows = n <= 5 ? 1 : n <= 12 ? 2 : 3;
   if (W > H * 1.3 && n <= 9) rows = 1;
   const perRow = Math.ceil(n / rows);
@@ -113,7 +113,9 @@ function layout() {
     const cw = Math.min(cellW, w * 1.75);
     const startX = (W - cw * count) / 2;
     for (let c = 0; c < count; c++, idx++) {
-      L.push({ x: startX + cw * c + (cw - w) / 2, y: top + r * rowH, w, h: JH });
+      // Jars in a row stand on the same line, whatever their height.
+      const h = (idx === S.broken ? w * BREAK : NECKH) + capOf(idx) * u + 3;
+      L.push({ x: startX + cw * c + (cw - w) / 2, y: top + r * rowH + JH - h, w, h });
     }
   }
 }

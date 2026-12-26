@@ -144,6 +144,8 @@ body.replaying header .icon-btn { pointer-events: none; opacity: .4; }
 @keyframes pop { from { transform: scale(.7); opacity: 0; } }
 @keyframes spin { to { transform: rotate(360deg); } }
 
+#ruleArt { width: 100px; height: 84px; }
+
 /* daily challenge prompt: pops in with a warm glow */
 #dailyOverlay .card, #friendOverlay .card { animation: dailyIn .7s cubic-bezier(.2,.9,.3,1.2) both, dailyGlow 2.4s ease-in-out .7s 2; }
 @keyframes dailyIn { from { transform: scale(.8) translateY(20px); opacity: 0; } to { transform: none; opacity: 1; } }

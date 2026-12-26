@@ -47,6 +47,7 @@ function updateLock() {
     $('lockDailyBtn').hidden = save.daily.done === dayKey();
     $('lockDailyBtn').textContent = dailyInProgress() ? 'Continue daily challenge' : 'Play daily challenge';
   }
+  updateRule();
   const nb = $('nextBtn');
   const daily = sideRound();
   const passed = lastWin ? lastWin.passed : true, pr = parResult();

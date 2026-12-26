@@ -7,19 +7,20 @@
 // CIEDE2000 apart for normal vision and simulated protanopia, deuteranopia and tritanopia
 // (tools/palette.py). Ordered so the first levels use the easiest colours to tell apart.
 const PALETTE = [
-  '#d72907', // red
-  '#ffffff', // white
-  '#4f79fc', // blue
-  '#4f4f4f', // grey
-  '#ed9821', // orange
-  '#4c0787', // purple
-  '#3ed4df', // turquoise
-  '#44ad73', // green
-  '#f03aa4', // pink
-  '#f9ed23', // yellow
-  '#652805', // brown
-  '#000000', // black
+  '#d72907',
+  '#ffffff',
+  '#4f79fc',
+  '#4f4f4f',
+  '#ed9821',
+  '#4c0787',
+  '#3ed4df',
+  '#44ad73',
+  '#f03aa4',
+  '#f9ed23',
+  '#652805',
+  '#000000',
 ];
+const COLOUR_NAMES = ['red', 'white', 'blue', 'grey', 'orange', 'purple', 'turquoise', 'green', 'pink', 'yellow', 'brown', 'black'];
 // Optional symbols drawn on each layer (menu → Colour-blind symbols).
 const SYMBOLS = ['circle', 'triangle', 'square', 'diamond', 'plus', 'ring', 'star', 'cross', 'hex', 'dots', 'chevron', 'bar'];
 
