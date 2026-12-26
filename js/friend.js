@@ -1,9 +1,11 @@
 /* Friend challenges. */
 'use strict';
 
-// Opening a shared link (?p=level-difficulty-seed&c=jar-colour&m=pours&t=seconds)
+// Opening a shared link (?p=level-difficulty-seed&c=jar-colour&b=layout&m=pours&t=seconds)
 // offers that exact puzzle; the player can accept it or carry on with their own levels.
-// The collar comes only from the link: a link without one is always an ordinary round.
+// The collar and the broken bottle come only from the link: a link without either is always
+// an ordinary round. b is the difficulty the bottle's layout was made for, at most the
+// round's own. If a link has both, a usable b wins and c is ignored.
 let friendOffer = null;
 function parseFriend() {
   const q = new URLSearchParams(location.search), m = /^(\d{1,6})-(\d{1,4})-(\d{1,10})$/.exec(q.get('p') || '');
@@ -11,8 +13,9 @@ function parseFriend() {
   const level = +m[1], d = +m[2], seed = +m[3];
   if (!level || !d || seed > 4294967295) return null;
   const cm = /^(\d{1,2})-(\d{1,2})$/.exec(q.get('c') || '');
+  const b = /^[1-9]\d{0,3}$/.test(q.get('b') || '') && +q.get('b') <= d ? +q.get('b') : null;
   const mm = Math.max(0, +q.get('m') || 0);
-  return { level, d, seed, collar: cm && { k: +cm[1], c: +cm[2] }, m: mm, x: Math.min(mm, Math.max(0, +q.get('x') || 0)), t: Math.max(0, +q.get('t') || 0) };
+  return { level, d, seed, collar: cm && { k: +cm[1], c: +cm[2] }, b, m: mm, x: Math.min(mm, Math.max(0, +q.get('x') || 0)), t: Math.max(0, +q.get('t') || 0) };
 }
 function offerFriend() {
   const f = parseFriend();
@@ -32,9 +35,9 @@ function offerFriend() {
 function startFriend(f) {
   if (limitReached()) { updateLock(); return; }
   if (S && !S.won) saveCurrent();
-  const g = generate(f.level, f.d, f.seed);
-  S = { friend: { m: f.m, t: f.t }, level: f.level, seed: g.seed, d: g.d, cap: g.cap, shape: shapeFor(f.level), jars: g.jars,
-        initial: JSON.stringify(g.jars), collar: checkCollar(g.jars, g.cap, f.collar), history: [], log: [], moves: 0, extraUsed: false, hints: 0, undos: 0, par: null, parExact: false, elapsed: 0 };
+  const g = generate(f.level, f.d, f.seed), bottle = f.b && makeBottle(f.b, f.seed);
+  S = { friend: { m: f.m, t: f.t }, level: f.level, seed: g.seed, d: g.d, shape: shapeFor(f.level),
+        ...startJars(bottle || g, bottle ? null : checkCollar(g.jars, g.cap, f.collar)), history: [], log: [], moves: 0, extraUsed: false, hints: 0, undos: 0, par: null, parExact: false, elapsed: 0 };
   save.active = 'friend';
   tStart = performance.now(); saveCurrent(); requestPar();
   for (const id of ['friendOverlay', 'dailyOverlay', 'winOverlay', 'menuOverlay']) $(id).hidden = true;

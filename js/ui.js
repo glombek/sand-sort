@@ -18,17 +18,27 @@ function toast(msg) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
 }
 
-// The rule card, shown once: the first time a round with a collar is on screen with nothing
-// else open. updateLock() runs whenever that can change. The clock stops while it is open.
+// The rule card, shown once for each kind of special jar: the first time a round with one is
+// on screen with nothing else open. updateLock() runs whenever that can change. The clock stops while it is open.
+const RULES = [
+  { seen: 'collarSeen', on: () => S.collar, title: 'Coloured collar', art: drawCollarArt, text() {
+    const name = COLOUR_NAMES[S.collar.c];
+    return [`Only ${name} goes in the ${name}-collared jar.`, `${name[0].toUpperCase() + name.slice(1)} has to finish there. You can pour any colour out.`];
+  } },
+  { seen: 'bottleSeen', on: () => S.broken != null, title: 'Broken bottle', art: drawBottleArt, text: () => [`This bottle is broken: it holds ${capOf(S.broken)} and can't be corked.`, 'Empty it to finish.'] },
+];
+let rule = null; // the one on the card
 const ruleOpen = () => !$('ruleOverlay').hidden;
 function updateRule() {
   const others = [...document.querySelectorAll('.overlay')].some(o => o.id !== 'ruleOverlay' && !o.hidden);
-  if (!S || !S.collar || S.won || save.collarSeen || others || replay) { hideRule(); return; }
+  const due = S && !S.won && !others && !replay && RULES.find(r => r.on() && !save[r.seen]);
+  if (!due) { hideRule(); return; }
   if (ruleOpen()) return;
-  const name = COLOUR_NAMES[S.collar.c];
-  $('ruleText').textContent = `Only ${name} goes in the ${name}-collared jar.`;
-  $('ruleSub').textContent = `${name[0].toUpperCase() + name.slice(1)} has to finish there. You can pour any colour out.`;
-  drawRuleArt();
+  rule = due;
+  const [text, sub] = rule.text();
+  $('ruleTitle').textContent = rule.title;
+  $('ruleText').textContent = text; $('ruleSub').textContent = sub;
+  drawRuleArt(rule.art);
   S.elapsed = playTime();
   $('ruleOverlay').hidden = false;
 }
@@ -37,7 +47,7 @@ function hideRule() {
   $('ruleOverlay').hidden = true;
   tStart = performance.now();
 }
-$('ruleBtn').onclick = () => { Sound.init(); save.collarSeen = true; persist(); hideRule(); };
+$('ruleBtn').onclick = () => { Sound.init(); save[rule.seen] = true; persist(); hideRule(); };
 
 // One reusable "are you sure?" dialog: runs onYes only if the player confirms.
 // As with the menu, the play timer keeps running while it is open.

@@ -22,8 +22,8 @@ function startDaily() {
   else {
     const seed = daySeed(key);
     const g = generate(0, DAILY_D[keyDate(key).getDay()], seed);
-    S = { daily: key, level: 'daily-' + key, seed: g.seed, d: g.d, cap: g.cap, shape: SHAPE_NAMES[seed % SHAPE_NAMES.length], jars: g.jars,
-          initial: JSON.stringify(g.jars), collar: pickCollar(g), history: [], log: [], moves: 0, extraUsed: false, hints: 0, undos: 0, par: null, parExact: false, elapsed: 0 };
+    S = { daily: key, level: 'daily-' + key, seed: g.seed, d: g.d, shape: SHAPE_NAMES[seed % SHAPE_NAMES.length], ...dealJars(g),
+          history: [], log: [], moves: 0, extraUsed: false, hints: 0, undos: 0, par: null, parExact: false, elapsed: 0 };
     tStart = performance.now(); saveCurrent(); requestPar();
   }
   for (const id of ['dailyOverlay', 'winOverlay', 'menuOverlay']) $(id).hidden = true;

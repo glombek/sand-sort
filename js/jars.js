@@ -51,6 +51,65 @@ function bottlePath(g, shape, w, h, inset = 0, open = false) {
   }
   g.closePath();
 }
+// The broken bottle is the lower part of the same outline, snapped off a little above its
+// layers. BREAK is the height of the broken part as a share of the jar's width, and EDGE its
+// line from left to right (0 = highest, 1 = lowest), at the front and the back of the glass.
+const BREAK = 0.38;
+const EDGE = { front: [0, 0.8, 0.4, 0.65], back: [0, 0.3, 0.1, 0.65] };
+function edgeY(side, t, w) {
+  const e = EDGE[side], x = t * (e.length - 1), i = Math.min(e.length - 2, Math.floor(x));
+  return w * BREAK * (e[i] + (e[i + 1] - e[i]) * ease(x - i));
+}
+// Half-widths as in outline(), with y = 0 at the highest point of the break.
+function brokenOutline(shape, w, h) {
+  const full = NECKH + S.cap * UH + 3, cut = full - h, pts = outline(shape, w, full), n = pts.findIndex(p => p[1] > cut);
+  const [a, b] = [pts[n - 1], pts[n]];
+  return [[a[0] + (b[0] - a[0]) * (cut - a[1]) / (b[1] - a[1]), 0], ...pts.slice(n).map(([hx, y]) => [hx, y - cut])];
+}
+// Half-width of the broken bottle at height y.
+function halfAt(pts, y) {
+  const n = Math.max(1, pts.findIndex(p => p[1] >= y)), [a, b] = [pts[n - 1], pts[n]];
+  return a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]);
+}
+// Continues the current path along the break, from right to left.
+function edgeLine(g, side, pts, w, inset = 0) {
+  const l = w / 2 - halfAt(pts, edgeY(side, 0, w)) + inset, r = w / 2 + halfAt(pts, edgeY(side, 1, w)) - inset;
+  for (let i = 30; i >= 0; i--) g.lineTo(l + (r - l) * i / 30, edgeY(side, i / 30, w));
+}
+function brokenPath(g, shape, w, h, inset = 0) {
+  const pts = brokenOutline(shape, w, h), cx = w / 2;
+  g.beginPath();
+  edgeLine(g, 'front', pts, w, inset);
+  const yl = edgeY('front', 0, w), yr = edgeY('front', 1, w);
+  for (const [hx, y] of pts) if (y > yl) g.lineTo(cx - Math.max(0, hx - inset), Math.min(y, h - inset));
+  for (let i = pts.length - 1; pts[i][1] > yr; i--) g.lineTo(cx + Math.max(0, pts[i][0] - inset), Math.min(pts[i][1], h - inset));
+  g.closePath();
+}
+// The path of jar k's glass, in local coords.
+function glassPath(g, k, w, h, inset, open) {
+  if (k === S.broken) brokenPath(g, S.shape, w, h, inset); else bottlePath(g, S.shape, w, h, inset, open);
+}
+// Where sand leaves jar k when it tips to one side (-1 left, 1 right), from the middle of its top.
+function lipOf(k, side) {
+  const { w, h } = L[k];
+  if (k !== S.broken) return [side * w * (SHAPES[S.shape] || SHAPES.tube).neck / 2, 0];
+  const y = edgeY('front', side < 0 ? 0 : 1, w);
+  return [side * halfAt(brokenOutline(S.shape, w, h), y), y];
+}
+// The broken bottle's rim: the far side of the break, then the near side, catching the light.
+function drawBreak(g, shape, w, h, far, near) {
+  const pts = brokenOutline(shape, w, h);
+  g.lineJoin = g.lineCap = 'round';
+  g.beginPath(); edgeLine(g, 'back', pts, w); g.strokeStyle = far; g.lineWidth = 1.4; g.stroke();
+  g.beginPath(); edgeLine(g, 'front', pts, w); g.strokeStyle = near; g.lineWidth = Math.min(3.4, w * 0.07); g.stroke();
+}
+// Faint marks etched across the broken bottle, one at the top of each layer it can hold.
+function drawEtching(g, w, bottom, u, n, color) {
+  g.save();
+  g.strokeStyle = color; g.lineWidth = 1.5; g.lineCap = 'round'; g.setLineDash([w * 0.07, w * 0.09]);
+  for (let i = 1; i <= n; i++) { g.beginPath(); g.moveTo(0, bottom - i * u); g.quadraticCurveTo(w / 2, bottom - i * u + 5, w, bottom - i * u); g.stroke(); }
+  g.restore();
+}
 // The coloured collar: a glossy, rounded ring around the neck, seen slightly from above. Same
 // local coords as the bottle; nw = neck width. It is taller when it has to fit a symbol.
 function drawCollar(g, c, w, nw) {
@@ -153,8 +212,8 @@ function segmentsFor(k) {
 // Draw bottle k with its top-left at (x,y). Everything is drawn in the bottle's own
 // coordinate system so the sand texture travels and tilts with the glass.
 function drawJar(k, x, y, w, h, now, highlight, noShadow) {
-  const { segs, mound } = segmentsFor(k);
-  const u = UH, shape = S.shape, sh = SHAPES[shape] || SHAPES.tube;
+  let { segs, mound } = segmentsFor(k);
+  const u = UH, shape = S.shape, sh = SHAPES[shape] || SHAPES.tube, broken = k === S.broken;
   ctx.save();
   ctx.translate(x, y);
   if (!noShadow) {
@@ -162,7 +221,7 @@ function drawJar(k, x, y, w, h, now, highlight, noShadow) {
     ctx.beginPath(); ctx.ellipse(w / 2, h + 5, w * 0.52 * Math.max(0.55, sh.f(0.1)), w * 0.11, 0, 0, 6.283); ctx.fill();
   }
   // glass back
-  bottlePath(ctx, shape, w, h);
+  glassPath(ctx, k, w, h);
   const glass = ctx.createLinearGradient(0, 0, w, 0);
   glass.addColorStop(0, 'rgba(255,255,255,0.16)');
   glass.addColorStop(0.5, 'rgba(255,255,255,0.05)');
@@ -171,9 +230,13 @@ function drawJar(k, x, y, w, h, now, highlight, noShadow) {
 
   // sand
   ctx.save();
-  bottlePath(ctx, shape, w, h, 2.5);
+  glassPath(ctx, k, w, h, 2.5);
   ctx.clip();
   const bottom = h - 2.5;
+  if (broken) {
+    drawEtching(ctx, w, bottom, u, capOf(k), 'rgba(255,255,255,0.4)');
+    mound = Math.min(mound, 0.1); // sand landing here must not pile up past the break
+  }
   let level = 0;
   const topEdge = (xx, y1, s, isTop) => {
     let yy = y1 + wave(xx, s + 1);
@@ -213,14 +276,14 @@ function drawJar(k, x, y, w, h, now, highlight, noShadow) {
   ctx.restore();
 
   // glass outline
-  bottlePath(ctx, shape, w, h, 0, true);
+  glassPath(ctx, k, w, h, 0, true);
   ctx.lineWidth = 2.4; ctx.lineJoin = 'round';
   ctx.strokeStyle = highlight ? 'rgba(255,255,240,0.98)' : 'rgba(255,255,255,0.78)';
   if (highlight) { ctx.shadowColor = 'rgba(255,250,200,0.9)'; ctx.shadowBlur = 14; }
   ctx.stroke();
   ctx.shadowBlur = 0;
   // curved reflections following the glass
-  const pts = outline(shape, w, h);
+  const pts = broken ? brokenOutline(shape, w, h) : outline(shape, w, h), top = broken ? w * BREAK : NECKH;
   const reflect = (k2, from, to, alpha, lw) => {
     ctx.beginPath(); let started = false;
     for (const [hx, yy] of pts) {
@@ -230,8 +293,9 @@ function drawJar(k, x, y, w, h, now, highlight, noShadow) {
     }
     ctx.strokeStyle = `rgba(255,255,255,${alpha})`; ctx.lineWidth = lw; ctx.lineCap = 'round'; ctx.stroke();
   };
-  reflect(-0.66, NECKH + 6, h - Math.min(w * 0.38, h * 0.2), 0.42, w * 0.075);
-  reflect(0.72, NECKH + h * 0.12, NECKH + h * 0.42, 0.18, w * 0.04);
+  reflect(-0.66, top + 6, h - Math.min(w * 0.38, h * 0.2), 0.42, w * 0.075);
+  reflect(0.72, top + h * 0.12, top + h * 0.42, 0.18, w * 0.04);
+  if (broken) { drawBreak(ctx, shape, w, h, 'rgba(255,255,255,0.35)', 'rgba(255,255,255,0.95)'); ctx.restore(); return; }
   // neck rim
   const nw = w * sh.neck;
   ctx.fillStyle = 'rgba(255,255,255,0.6)';
@@ -256,16 +320,33 @@ function drawJar(k, x, y, w, h, now, highlight, noShadow) {
   if (S.collar && k === S.collar.k) drawCollar(ctx, S.collar.c, w, nw);
   ctx.restore();
 }
-// The top of this round's bottle on the rule card, wearing the collar.
-function drawRuleArt() {
-  const cv = $('ruleArt'), g = cv.getContext('2d'), k = 80 / JW;
+// The rule card's picture.
+function drawRuleArt(art) {
+  const cv = $('ruleArt'), g = cv.getContext('2d');
   cv.width = 100 * DPR; cv.height = 84 * DPR;
+  g.lineJoin = 'round';
+  art(g);
+}
+const ART = { glass: 'rgba(255,255,255,0.55)', line: 'rgba(106,58,23,0.5)', rim: '#b89b80' };
+// The top of this round's bottle, wearing the collar.
+function drawCollarArt(g) {
+  const k = 80 / JW, nw = JW * (SHAPES[S.shape] || SHAPES.tube).neck;
   g.setTransform(k * DPR, 0, 0, k * DPR, 10 * DPR, 8 * DPR);
-  const nw = JW * (SHAPES[S.shape] || SHAPES.tube).neck;
   bottlePath(g, S.shape, JW, JH);
-  g.fillStyle = 'rgba(255,255,255,0.55)'; g.fill();
-  g.strokeStyle = 'rgba(106,58,23,0.5)'; g.lineWidth = 3 / k; g.lineJoin = 'round'; g.stroke();
-  g.fillStyle = '#b89b80';
+  g.fillStyle = ART.glass; g.fill();
+  g.strokeStyle = ART.line; g.lineWidth = 3 / k; g.stroke();
+  g.fillStyle = ART.rim;
   g.beginPath(); g.roundRect((JW - nw) / 2 - 3, -4, nw + 6, 7, 3.5); g.fill();
   drawCollar(g, S.collar.c, JW, nw);
+}
+// The whole broken bottle.
+function drawBottleArt(g) {
+  const { w, h } = L[S.broken], k = 78 / h;
+  g.setTransform(k * DPR, 0, 0, k * DPR, (50 - w * k / 2) * DPR, 3 * DPR);
+  brokenPath(g, S.shape, w, h);
+  g.fillStyle = ART.glass; g.fill();
+  g.save(); g.clip(); drawEtching(g, w, h - 2.5, UH, capOf(S.broken), ART.line); g.restore();
+  brokenPath(g, S.shape, w, h);
+  g.strokeStyle = ART.line; g.lineWidth = 3 / k; g.stroke();
+  drawBreak(g, S.shape, w, h, ART.line, ART.rim);
 }

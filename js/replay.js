@@ -24,9 +24,9 @@ function startReplay() {
   document.body.classList.add('replaying');
   setBar('Finding the closest par route…', false);
   replay = { pending: true };
-  const msg = { id: roundId(), type: 'closest', jars: JSON.parse(S.initial), cap: S.cap, log: S.log || [], collar: S.collar };
+  const msg = { id: roundId(), type: 'closest', jars: JSON.parse(S.initial), cap: S.cap, log: S.log || [], rules: rulesOf(S) };
   if (parWorker) parWorker.postMessage(msg);
-  else setTimeout(() => onClosest({ id: msg.id, result: closestPar(msg.jars, msg.cap, msg.log, msg.collar) }), 30);
+  else setTimeout(() => onClosest({ id: msg.id, result: closestPar(msg.jars, msg.cap, msg.log, msg.rules) }), 30);
 }
 function onClosest(d) {
   if (!replay || !replay.pending || !S || d.id !== roundId()) return;
@@ -68,7 +68,7 @@ function replayStep() {
   const fast = rp.idx < rp.k;
   setTimeout(() => {
     if (!live()) return;
-    selected = i; Sound.tap(S.jars[i].length / S.cap, 0.6); requestRender();
+    selected = i; Sound.tap(fillOf(i), 0.6); requestRender();
     setTimeout(() => { if (live()) startPour(i, j, fast ? 0.5 : 1); }, fast ? 300 : 650);
   }, fast ? 150 : 450);
 }

@@ -46,12 +46,13 @@ function dailyCardStats(g) {
   g.font = '600 38px system-ui, sans-serif'; g.fillText(shareUrl().replace(/^https?:\/\//, '').replace(/\/$/, ''), 540, 1300);
 }
 const shareUrl = () => location.origin + location.pathname.replace(/index\.html$/, '');
-// A shared level carries its puzzle in the link (level, difficulty, seed and any collar) plus the
-// sharer's pours and time, so friends get the identical puzzle and a score to beat.
+// A shared level carries its puzzle in the link (level, difficulty, seed and any collar or
+// broken bottle) plus the sharer's pours and time, so friends get the identical puzzle and a
+// score to beat.
 // The daily challenge link carries nothing: everyone already has today's puzzle.
 function challengeUrl(w) {
   if (w.daily) return shareUrl();
-  return `${shareUrl()}?p=${w.level}-${w.d}-${w.seed}${w.collar ? `&c=${w.collar.k}-${w.collar.c}` : ''}&m=${w.score}${w.pen ? '&x=' + w.pen : ''}&t=${Math.round(w.time / 1000)}`;
+  return `${shareUrl()}?p=${w.level}-${w.d}-${w.seed}${w.collar ? `&c=${w.collar.k}-${w.collar.c}` : ''}${w.layout ? `&b=${w.layout}` : ''}&m=${w.score}${w.pen ? '&x=' + w.pen : ''}&t=${Math.round(w.time / 1000)}`;
 }
 // Spoken-style duration ("3m 36s") so Messages doesn't underline it as a clock time.
 function fmtDur(ms) {

@@ -4,29 +4,36 @@
 // ---------------------------------------------------------------- rules
 const topOf = j => j[j.length - 1];
 function runOf(j) { let r = 0; const t = topOf(j); for (let k = j.length - 1; k >= 0 && j[k] === t; k--) r++; return r; }
-// Full of one colour. The collar's colour only counts in the collared jar, and only it counts there.
+// How many layers jar k holds.
+const capOf = k => jarSize(k, S.cap, S);
+// Full of one colour, and not the broken bottle. The collar's colour only counts in the collared jar, and only it counts there.
 function isComplete(k) {
   const j = S.jars[k];
-  return j.length === S.cap && j.every(x => x === j[0]) && (!S.collar || (k === S.collar.k) === (j[0] === S.collar.c));
+  return k !== S.broken && j.length === capOf(k) && j.every(x => x === j[0]) && (!S.collar || (k === S.collar.k) === (j[0] === S.collar.c));
 }
 function pourAmount(i, k, ignoreCollar) {
   const a = S.jars[i], b = S.jars[k];
-  if (i === k || !a.length || b.length >= S.cap) return 0;
+  if (i === k || !a.length || b.length >= capOf(k)) return 0;
   if (b.length && topOf(b) !== topOf(a)) return 0;
   if (S.collar && k === S.collar.k && topOf(a) !== S.collar.c && !ignoreCollar) return 0;
-  return Math.min(runOf(a), S.cap - b.length);
+  return Math.min(runOf(a), capOf(k) - b.length);
 }
 function isWon() { return S.jars.every((j, k) => j.length === 0 || isComplete(k)); }
 function hasMoves() {
   for (let i = 0; i < S.jars.length; i++) for (let k = 0; k < S.jars.length; k++) {
     if (pourAmount(i, k) && !isComplete(i)) {
-      // pouring a uniform jar into an empty one is not progress, unless it's the wrong jar for the collar
-      const c = S.collar, moving = c && (k === c.k || (i === c.k && topOf(S.jars[i]) !== c.c));
+      // pouring a uniform jar into an empty one is not progress, unless it's the wrong jar for the collar or a different size
+      const c = S.collar, moving = capOf(i) !== capOf(k) || (c && (k === c.k || (i === c.k && topOf(S.jars[i]) !== c.c)));
       if (!moving && !S.jars[k].length && runOf(S.jars[i]) === S.jars[i].length) continue;
       return true;
     }
   }
   return false;
+}
+// Everything else is sorted and only the broken bottle's sand is left to move.
+function onlyBottleLeft(jars) {
+  const rest = jars.filter((j, k) => k !== S.broken && j.length);
+  return S.broken != null && jars[S.broken].length > 0 && rest.every(j => runOf(j) === j.length) && new Set(rest.map(topOf)).size === rest.length;
 }
 
 // ---------------------------------------------------------------- moves
@@ -40,8 +47,8 @@ function startPour(i, j, speed = 1) {
   requestRender();
 }
 function startPourSound() {
-  const from = S.jars[anim.j].length / S.cap;
-  Sound.pour(anim.dur.pour / 1000, from, from + anim.amt / S.cap);
+  const from = fillOf(anim.j);
+  Sound.pour(anim.dur.pour / 1000, from, from + anim.amt / capOf(anim.j));
 }
 function commitPour(now) {
   const { i, j, amt } = anim;
@@ -70,6 +77,8 @@ function afterMove() {
     setTimeout(onWin, 450);
   } else if (!hasMoves()) {
     toast('No moves left — undo or add a jar');
+  } else if (onlyBottleLeft(S.jars) && !(S.history.length && onlyBottleLeft(JSON.parse(topOf(S.history))))) {
+    nudge = { k: S.broken, t0: performance.now() };
   }
   requestRender();
 }
@@ -112,7 +121,7 @@ $('hintBtn').onclick = () => {
   Sound.init();
   finishPour();
   if (busy || isWon()) return;
-  const sol = hintPath(S.jars, S.cap, S.collar);
+  const sol = hintPath(S.jars, S.cap, rulesOf(S));
   if (!sol || !sol.moves.length) { toast(sol ? 'Already solved!' : 'No solution from here — try undo'); return; }
   const [i, j] = sol.moves[0];
   S.hints++; saveCurrent(); updateHud(); trackHelp('hint'); toast(`Hint · +${PENALTY.hint} to your score`);

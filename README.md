@@ -7,6 +7,7 @@ An offline mobile puzzle game (PWA): sort the coloured sand so that each jar hol
 - **Play:** tap a jar, then tap another to pour. Sand only lands on the same colour or in an empty jar.
 - **Generated rounds:** every round is generated on the fly from a *difficulty score*. The score rises as you solve rounds, faster when you solve without hints, undos or the extra jar. A built-in solver checks that every round can be solved and picks a harder or easier layout to match the score. The score also sets the number of colours (3 to 12) and the jar size (4, 5 or 6).
 - **Coloured collar:** from Medium difficulty, about one round in three has a jar with a coloured collar. Only that colour can be poured into the jar, and it has to finish there. At first the collar matches the sand at the bottom of its jar; from Hard it can be any colour. The settings are `COLLAR` in `js/generator.js`. Friend links carry the collar (`&c=jar-colour`), so changing the settings never changes a shared puzzle.
+- **Broken bottle:** from Hard difficulty, about one round in five has a broken bottle in place of one of the two spare jars, never together with a collar. It holds only 2 layers, can't be corked, and has to be empty to finish. That is much harder, so these rounds use the layout of a lower difficulty. The settings are `BOTTLE` in `js/generator.js`, chosen by simulation. Friend links carry the difficulty of the layout (`&b=layout-difficulty`), so changing how often the bottle appears or how easy its layouts are never changes a shared puzzle.
 - **Passing a level:** the next level opens when your score (pours plus help penalties) is within 5 of par, or within 25% of par if that is more. Otherwise you stay on the level and get a new puzzle. Any puzzle solved short of perfect can be retried, and retrying never loses a pass. The threshold is `PASS` in `js/score.js`. Daily and friend challenges have no threshold.
 - **Progress:** level, difficulty score, settings and the round in progress are saved in `localStorage`.
 - **Offline:** a service worker caches every file, and the game can be installed to the home screen.
@@ -21,7 +22,7 @@ Plain scripts with no framework or bundler. They share top-level names, and `ind
 | `solver.js` | solver and par search, shared with the worker |
 | `js/palette.js` | sand colours and their names, colour-blind symbols, bottle shapes |
 | `js/analytics.js` | `track()`, which sends usage events |
-| `js/generator.js` | random numbers, difficulty score, puzzle generator, coloured collar |
+| `js/generator.js` | random numbers, difficulty score, puzzle generator, coloured collar, broken bottle |
 | `js/state.js` | saved progress (`save`), the current round (`S`), starting and loading rounds, play timer |
 | `js/score.js` | par (through the worker), help penalties, pass mark |
 | `js/audio.js` | sound effects, haptics |

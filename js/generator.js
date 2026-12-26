@@ -83,5 +83,33 @@ function pickCollar({ jars, cap, d, seed }) {
 }
 // The collar itself if it fits the layout and the round can still be solved, otherwise null.
 function checkCollar(jars, cap, collar) {
-  return collar && jars[collar.k] && jars[collar.k].length && jars.some(j => j.includes(collar.c)) && solve(jars, cap, 10000, collar) ? collar : null;
+  return collar && jars[collar.k] && jars[collar.k].length && jars.some(j => j.includes(collar.c)) && solve(jars, cap, 10000, { collar }) ? collar : null;
 }
+
+// ---------------------------------------------------------------- broken bottle
+// From BOTTLE.from difficulty, some rounds swap the last spare jar for a broken bottle: it
+// holds only BOTTLE.size layers, never counts as finished and must be empty at the end.
+// It never comes with a collar. BOTTLE.share is the share of the rounds without one, which
+// makes it about 1 in 5 of all rounds. With so little spare room the same layout is much
+// harder, so these rounds use the layout of a lower difficulty: about 80% of the round's own,
+// or 50% from Expert, where jars are also deeper, and never more than for difficulty 80, where
+// ordinary rounds stop getting harder. Chosen by simulation, so that random pouring solves
+// them about half as often as an ordinary round of the same difficulty.
+// Friend links carry the layout difficulty but not the size, so changing size would change them.
+const BOTTLE = { from: 15, share: 0.3, size: 2, layout: d => Math.round(Math.min(d, 80) * (d < 30 ? 0.8 : 0.5)) };
+function pickBottle({ d, seed }) {
+  return d >= BOTTLE.from && mulberry32(seed ^ 0xB0771E)() < BOTTLE.share ? makeBottle(BOTTLE.layout(d), seed) : null;
+}
+// The layout for difficulty `layout` with a broken bottle: `sizes` is what each jar holds and
+// `broken` is the bottle's jar. Null if it can't be solved.
+function makeBottle(layout, seed) {
+  const { jars, cap } = generate(0, layout, seed), broken = jars.length - 1;
+  const sizes = jars.map((j, k) => (k === broken ? BOTTLE.size : cap));
+  return solve(jars, cap, 10000, { sizes, broken }) ? { jars, cap, sizes, broken, layout } : null;
+}
+// The jars a round starts with: the generated layout g with a collar, a broken bottle or neither.
+function dealJars(g) {
+  const collar = pickCollar(g);
+  return startJars((!collar && pickBottle(g)) || g, collar);
+}
+const startJars = ({ jars, cap, sizes, broken, layout }, collar) => ({ jars, initial: JSON.stringify(jars), cap, collar, sizes, broken, layout });

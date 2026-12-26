@@ -6,12 +6,13 @@ function hitJar(px, py) {
   for (let k = 0; k < L.length; k++) {
     const r = L[k];
     const lift = lifts[k] * r.w * 0.55;
+    const top = Math.min(r.y, r.y + r.h - JH); // a short jar can be tapped as high up as the others
     const padX = Math.max(8, (r.w * 0.5));
-    if (px >= r.x - padX / 2 && px <= r.x + r.w + padX / 2 && py >= r.y - lift - 30 && py <= r.y + r.h + 16) return k;
+    if (px >= r.x - padX / 2 && px <= r.x + r.w + padX / 2 && py >= top - lift - 30 && py <= r.y + r.h + 16) return k;
   }
   return -1;
 }
-const fillOf = k => S.jars[k].length / S.cap;
+const fillOf = k => S.jars[k].length / capOf(k);
 const hapticPad = document.getElementById('hapticPad');
 function placePad() {
   const r = board.getBoundingClientRect();
