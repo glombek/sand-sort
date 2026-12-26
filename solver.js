@@ -5,23 +5,26 @@
 //   collar { k, c }  jar k only takes colour c, and c must finish there
 //   sizes [...]      layers each jar holds; a jar with no entry holds the round's `cap`
 //   broken k         jar k never counts as finished, so it must end up empty
+//   goal { k, c }    colour c must finish in jar k, as with a collar, but jar k takes any colour
 const jarSize = (k, cap, rules) => (rules && rules.sizes && rules.sizes[k]) || cap;
-// The rules as the searches use them. ck = -1 and cc = '' when there is no collar.
+// The rules as the searches use them. Colour cc must finish in jar ck, from the collar or the
+// goal (-1 and '' without either). `only` is the jar that takes nothing but cc: ck with a collar.
 // kind: jars with the same kind are interchangeable ('' is a plain jar).
 function searchRules(jars, cap, rules) {
-  const { collar, broken = -1 } = rules || {};
-  const ck = collar ? collar.k : -1, cc = collar ? String.fromCharCode(97 + collar.c) : '';
+  const { collar, goal, broken = -1 } = rules || {}, to = collar || goal;
+  const ck = to ? to.k : -1, cc = to ? String.fromCharCode(97 + to.c) : '', only = collar ? ck : -1;
   const size = jars.map((j, i) => jarSize(i, cap, rules));
   const kind = size.map((n, i) => (n === cap ? '' : n) + (i === ck ? '!' : '') + (i === broken ? '~' : ''));
   const plain = kind.every(x => !x);
   return {
-    ck, cc, size, kind,
+    ck, cc, only, size, kind,
     start: jars.map(j => j.map(c => String.fromCharCode(97 + c)).join('')),
     // A state's key ignores the order of jars of the same kind.
     key: s => (plain ? s.slice() : s.map((x, i) => kind[i] + x)).sort().join('|'),
     won: s => s.every((j, i) => j.length === 0 || (i !== broken && j.length === size[i] && /^(.)\1*$/.test(j) && (ck < 0 || (i === ck) === (j[0] === cc)))),
-    // Whether jar i, holding nothing but `top`, is already where it belongs.
-    home: (i, len, top) => i !== broken && (i === ck ? top === cc : len === size[i] && top !== cc),
+    // Whether jar i, holding nothing but `top`, is already where it belongs. A goal jar that isn't
+    // full yet can still be worth emptying, because it takes other colours too.
+    home: (i, len, top) => i !== broken && (i === only || len === size[i]) && (i === ck) === (top === cc),
     // Whether jar j is the first empty one of its kind: pouring into any other is the same move.
     firstEmpty: (s, j) => s.findIndex((x, i) => x.length === 0 && kind[i] === kind[j]) === j,
   };
@@ -30,7 +33,7 @@ function searchRules(jars, cap, rules) {
 // Fast depth-first search (not optimal): used to check a round can be solved.
 // Depth-first search with state de-duplication. Returns {moves, nodes} or null.
 function solve(jars, cap, maxNodes = 40000, rules = null) {
-  const { ck, cc, size, kind, start, key: stateKey, won, home, firstEmpty } = searchRules(jars, cap, rules);
+  const { ck, cc, only, size, kind, start, key: stateKey, won, home, firstEmpty } = searchRules(jars, cap, rules);
   const seen = new Set();
   const path = [];
   let nodes = 0;
@@ -53,11 +56,11 @@ function solve(jars, cap, maxNodes = 40000, rules = null) {
         if (i === j) continue;
         const b = s[j];
         if (b.length >= size[j]) continue;
-        if (j === ck && top !== cc) continue;
+        if (j === only && top !== cc) continue;
         if (b.length === 0) { if ((uniform && kind[i] === kind[j]) || !firstEmpty(s, j)) continue; }
         else if (b[b.length - 1] !== top) continue;
         const amt = Math.min(run, size[j] - b.length);
-        let pri = b.length === 0 && j !== ck ? 0 : (amt === run ? 3 : 1);
+        let pri = b.length === 0 && (j !== ck || top !== cc) ? 0 : (amt === run ? 3 : 1);
         if (b.length && /^(.)\1*$/.test(b)) pri += 1;
         moves.push([pri, i, j, amt, top]);
       }
@@ -107,9 +110,10 @@ class Heap {
 // A* search for the fewest pours. Heuristic: (number of colour runs) − (number of
 // colours). A pour can merge at most one run, so it never overestimates; with
 // weight 1 the result is optimal. weight > 1 trades optimality for speed.
-// With a collar, 1 is added until its colour is at the bottom of its jar.
+// With a collar or a goal, 1 is added until its colour is at the bottom of its jar: that jar
+// has to be emptied first, and the pour that starts it again merges nothing.
 function astar(jars, cap, maxNodes = 80000, weight = 1, rules = null) {
-  const { ck, cc, size, kind, start: enc, key, won, home, firstEmpty } = searchRules(jars, cap, rules);
+  const { ck, cc, only, size, kind, start: enc, key, won, home, firstEmpty } = searchRules(jars, cap, rules);
   const nColors = new Set(enc.join('')).size;
   const hOf = s => { let r = 0; for (const j of s) for (let i = 0; i < j.length; i++) if (i === 0 || j[i] !== j[i - 1]) r++; return r - nColors + (ck < 0 || s[ck][0] === cc ? 0 : 1); };
   const heap = new Heap((x, y) => x.f < y.f || (x.f === y.f && x.g > y.g));
@@ -139,7 +143,7 @@ function astar(jars, cap, maxNodes = 80000, weight = 1, rules = null) {
         if (i === j) continue;
         const b = s[j];
         if (b.length >= size[j]) continue;
-        if (j === ck && top !== cc) continue;
+        if (j === only && top !== cc) continue;
         if (b.length === 0) { if ((uniform && kind[i] === kind[j]) || !firstEmpty(s, j)) continue; }
         else if (b[b.length - 1] !== top) continue;
         const amt = Math.min(run, size[j] - b.length);

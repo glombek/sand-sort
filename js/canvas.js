@@ -91,33 +91,42 @@ function drawBackground() {
 }
 
 // ---------------------------------------------------------------- layout
-let L = []; // per jar: { x, y, w, h, u }
-let JW = 40, UH = 30, JH = 160, NECKH = 25;
+let L = []; // per jar: { x, y, w, h }
+let JW = 40, UH = 30, JH = 160; // an ordinary jar's width, layer height and height
+const NECK = 0.62; // height of a jar's neck and shoulders, as a share of its width
+// The big jar stands on the left across the first two rows, so its layers are as high as any
+// other jar's. BIG_W is its width in ordinary jars, where there is room.
+const BIG_W = 1.25;
 function layout() {
-  const n = S.jars.length, cap = Math.max(...S.jars.map((j, k) => capOf(k))); // the biggest jar sets the scale
-  let rows = n <= 5 ? 1 : n <= 12 ? 2 : 3;
+  const n = S.jars.length, cap = S.cap, big = S.big ? S.big.k : -1, places = n + (S.big ? 1 : 0);
+  let rows = places <= 5 ? 1 : places <= 12 ? 2 : 3;
   if (W > H * 1.3 && n <= 9) rows = 1;
-  const perRow = Math.ceil(n / rows);
+  if (S.big) rows = Math.max(2, rows);
+  const perRow = Math.ceil(places / rows);
   const cellW = (W - 16) / perRow;
   let w = Math.min(76, cellW * 0.7);
   const rowAvail = (H - 20) / rows;
   const lift = () => w * 0.55;
   let u = Math.min(w * 0.85, (rowAvail * 0.9 - w * 0.75 - lift()) / cap);
   if (u < w * 0.6) w = Math.max(24, u / 0.6);
-  JW = w; UH = u; NECKH = w * 0.62; JH = NECKH + cap * u + 3;
+  if (u < 10) { w = Math.min(w, rowAvail * 0.9 / (cap * 0.6 + 0.75 + 0.55)); u = w * 0.6; } // a very low board, such as a phone on its side
+  JW = w; UH = u; JH = w * NECK + cap * u + 3;
   const rowH = JH + lift() + 18;
   const top = (H - rows * rowH) / 2 + lift() + 6;
+  const cw = Math.min(cellW, w * 1.75);
+  // Jars in a row stand on the same line, whatever their height.
+  const place = (k, r, x, jw) => {
+    const h = jw * (k === S.broken ? BREAK : NECK) + capOf(k) * u + 3;
+    L[k] = { x: x + (cw - jw) / 2, y: top + r * rowH + JH - h, w: jw, h };
+  };
   L = [];
-  for (let r = 0, idx = 0; r < rows; r++) {
-    const count = Math.min(perRow, n - idx);
-    const cw = Math.min(cellW, w * 1.75);
-    const startX = (W - cw * count) / 2;
-    for (let c = 0; c < count; c++, idx++) {
-      // Jars in a row stand on the same line, whatever their height.
-      const h = (idx === S.broken ? w * BREAK : NECKH) + capOf(idx) * u + 3;
-      L.push({ x: startX + cw * c + (cw - w) / 2, y: top + r * rowH + JH - h, w, h });
-    }
+  const rest = S.jars.map((j, k) => k).filter(k => k !== big);
+  for (let r = 0; r < rows; r++) {
+    const beside = S.big && r < 2 ? 1 : 0, row = rest.splice(0, perRow - beside);
+    const startX = (W - cw * (row.length - beside)) / 2;
+    row.forEach((k, c) => place(k, r, startX + cw * c, w));
   }
+  if (S.big) place(big, 1, (W - cw * perRow) / 2, Math.min(w * BIG_W, cw * 0.95));
 }
 
 function resize() {

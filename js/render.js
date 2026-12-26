@@ -24,7 +24,7 @@ function pourPose(a, now) {
   const src = L[a.i], dst = L[a.j];
   const home = { x: src.x + src.w / 2, y: src.y - lifts[a.i] * src.w * 0.55, ang: 0 };
   const side = dst.x + dst.w / 2 < W / 2 ? 1 : -1; // body extends towards the roomier side
-  const ang = -side * (Math.PI / 2 + 0.22);
+  const ang = -side * (Math.PI / 2 + 0.22 * Math.min(1, JH / src.h) ** 2); // a big jar tips less, or its far end would rise too high
   const [lx, ly] = lipOf(a.i, -side); // lip that ends lowest
   const turned = r => ({ x: lx * Math.cos(r) - ly * Math.sin(r), y: lx * Math.sin(r) + ly * Math.cos(r) });
   const { x: ox, y: oy } = turned(ang);
@@ -202,9 +202,10 @@ function emitGrains(now) {
 function burst(k) {
   const r = L[k];
   const cols = ['#fffbe6', '#ffe7a3', shade(PALETTE[S.jars[k][0]], 0.4)];
-  for (let n = 0; n < 22; n++) {
+  const tall = r.h > JH; // the sparkles come from all along a big jar
+  for (let n = 0; n < (tall ? 40 : 22); n++) {
     const a = Math.random() * Math.PI * 2, sp = 1 + Math.random() * 3;
-    sparkles.push({ x: r.x + r.w / 2, y: r.y + r.h * 0.3, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 1.5,
+    sparkles.push({ x: r.x + r.w / 2, y: r.y + r.h * (tall ? 0.1 + Math.random() * 0.7 : 0.3), vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 1.5,
       s: 4 + Math.random() * 5, life: 1, col: cols[n % 3] });
   }
 }

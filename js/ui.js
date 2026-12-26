@@ -13,15 +13,17 @@ function updateHud() {
   $('jarBtn').disabled = S.extraUsed;
 }
 let toastTimer = 0;
-function toast(msg) {
+function toast(msg, ms = 2200) {
   const t = $('toast'); t.textContent = msg; t.classList.add('show');
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), ms);
 }
 
 // The rule card, shown once for each kind of special jar: the first time a round with one is
 // on screen with nothing else open. updateLock() runs whenever that can change. The clock stops while it is open.
 const RULES = [
-  { seen: 'collarSeen', on: () => S.collar, title: 'Coloured collar', art: drawCollarArt, text() {
+  { seen: 'bigSeen', on: () => S.big && S.collar, title: 'Big jar', art: drawBigArt, text: () => [`Only ${COLOUR_NAMES[S.collar.c]} goes in the big jar. Fill it to finish.`, 'You can pour any colour out.'] },
+  { seen: 'bigOpenSeen', on: () => S.big && S.goal, title: 'Big jar', art: drawBigArt, text: () => ['Fill the big jar with one colour.', "One colour has twice as much sand as the others. It's up to you to spot which."] },
+  { seen: 'collarSeen', on: () => S.collar && !S.big, title: 'Coloured collar', art: drawCollarArt, text() {
     const name = COLOUR_NAMES[S.collar.c];
     return [`Only ${name} goes in the ${name}-collared jar.`, `${name[0].toUpperCase() + name.slice(1)} has to finish there. You can pour any colour out.`];
   } },
@@ -47,7 +49,7 @@ function hideRule() {
   $('ruleOverlay').hidden = true;
   tStart = performance.now();
 }
-$('ruleBtn').onclick = () => { Sound.init(); save[rule.seen] = true; persist(); hideRule(); };
+$('ruleBtn').onclick = () => { Sound.init(); save[rule.seen] = true; persist(); hideRule(); updateRule(); }; // a round can have two cards
 
 // One reusable "are you sure?" dialog: runs onYes only if the player confirms.
 // As with the menu, the play timer keeps running while it is open.
